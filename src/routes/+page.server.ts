@@ -4,9 +4,10 @@ import type { PageServerLoad } from './$types';
 
 export const load = (async ({ locals }) => {
 	if (!locals.session) return { groups: [], conflicts: [] };
-	const groups = await query<{ code: string; name: string; size: number; active: boolean; is_leader: boolean; player: string | null; logo: string | null; raids: number }>(
+	const groups = await query<{ code: string; name: string; size: number; active: boolean; is_leader: boolean; player: string | null; logo: string | null; raids: number; players: number }>(
 		`SELECT g.code, g.name, g.size, g.active, m.is_leader, p.name AS player, i.version AS logo,
-		        (SELECT count(*)::int FROM raids r WHERE r.group_id = g.id) AS raids
+		        (SELECT count(*)::int FROM raids r WHERE r.group_id = g.id) AS raids,
+		        (SELECT count(*)::int FROM players q WHERE q.group_id = g.id) AS players
 		 FROM memberships m JOIN groups g ON g.id = m.group_id
 		 LEFT JOIN players p ON p.id = m.player_id
 		 LEFT JOIN images i ON i.group_id = g.id AND i.kind = 'logo'

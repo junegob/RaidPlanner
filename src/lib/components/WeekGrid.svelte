@@ -53,13 +53,13 @@
 <div class="quick">
 	<div class="days" role="group" aria-label="Days">
 		{#each DAYS as day, d (day)}
-			<button type="button" class="small" aria-pressed={days[d]} aria-label={day} onclick={() => (days[d] = !days[d])}>{day.slice(0, 3)}</button>
+			<button type="button" aria-pressed={days[d]} aria-label={day} onclick={() => (days[d] = !days[d])}>{day.slice(0, 3)}</button>
 		{/each}
 	</div>
 	<label>From <select bind:value={from}>{#each times as t (t)}<option>{t}</option>{/each}</select></label>
 	<label>to <select bind:value={to}>{#each times as t (t)}<option>{t}</option>{/each}</select></label>
-	<button type="button" onclick={() => range('1')}>Add time</button>
-	<button type="button" class="quiet" onclick={() => range('0')}>Remove</button>
+	<button type="button" class="primary" onclick={() => range('1')}>Add time</button>
+	<button type="button" onclick={() => range('0')}>Remove</button>
 </div>
 <p class="hint" aria-live="polite">{message || 'Or click and drag in the grid. An end time before the start means the next day.'}</p>
 
@@ -104,19 +104,24 @@
 <p class="hint">{total} {total === 1 ? 'hour' : 'hours'} a week</p>
 
 <style>
-	.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
-	.quick label { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; }
+	.quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+	.quick label { display: flex; align-items: center; gap: 8px; }
 	.quick select { width: auto; }
-	.days { display: flex; flex-wrap: wrap; gap: 0.25rem; }
-	.scroller { position: relative; max-height: 24rem; overflow-y: auto; border: 2px solid var(--line); border-radius: 6px; }
-	table { width: 100%; border-collapse: collapse; table-layout: fixed; user-select: none; }
-	thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 0.4rem 0; font-size: 0.95rem; }
-	th:first-child { width: 3.4rem; }
-	tbody th { font-size: 0.85rem; font-weight: 400; color: var(--muted); text-align: right; padding-right: 0.5rem; vertical-align: top; }
-	td { padding: 0; border-left: 1px solid var(--line); }
+	.days { display: flex; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+	.days button { padding: 5px 10px; background: none; color: var(--muted); }
+	.days button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+	.scroller { position: relative; max-height: 400px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+	table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; user-select: none; }
+	thead th { position: sticky; top: 0; z-index: 1; padding: 8px 0; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+	th:first-child { width: 50px; }
+	tbody th { padding-right: 8px; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1; text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+	.hour th { padding-top: 4px; }
+	td { padding: 0; border-left: 1px solid var(--line); background: var(--bg); }
 	.hour td { border-top: 1px solid var(--line); }
-	td button { display: block; width: 100%; height: 1.35rem; padding: 0; border: 0; border-radius: 0; background: none; }
-	td button:hover { background: var(--line); }
+	tbody tr:first-child td { border-top: 0; }
+	td button { display: block; width: 100%; height: 21px; padding: 0; border: 0; border-radius: 0; background: none; }
+	td button:hover { background: var(--raised); }
 	td button[aria-checked='true'] { background: var(--accent); }
 	td button:focus-visible { outline-offset: -2px; outline-color: var(--text); }
+	@media (max-width: 640px) { .days { width: 100%; } .days button { flex: 1; padding: 7px 0; font-size: 14px; } td button { height: 24px; } }
 </style>

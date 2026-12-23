@@ -47,6 +47,16 @@ describe('form values', () => {
 		expect(ok.fflogs()).toBe('https://www.fflogs.com/guild/id/12');
 		expect(ok.problem).toBeNull();
 	});
+	it('needs the minimum raids per week to fit under the maximum', () => {
+		const good = form({ perWeekMin: '1', perWeekMax: '3' });
+		expect(good.perWeek()).toEqual({ min: 1, max: 3 });
+		expect(good.problem).toBeNull();
+		for (const [perWeekMin, perWeekMax] of [['3', '2'], ['0', '2'], ['1', '8']]) {
+			const f = form({ perWeekMin, perWeekMax });
+			f.perWeek();
+			expect(f.problem).toMatch(/raids per week/);
+		}
+	});
 	it('rejects made-up jobs, repeats and hidden characters', () => {
 		for (const jobs of ['', 'PLD,PLD', 'PLD,XXX']) {
 			const f = form({ jobs });

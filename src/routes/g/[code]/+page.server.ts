@@ -19,7 +19,8 @@ export const load = (async (event) => {
 		? await cachedPlan({
 				size: group.size,
 				minutes: group.raid_minutes,
-				perWeek: group.raids_per_week,
+				perWeekMin: group.raids_per_week_min,
+				perWeekMax: group.raids_per_week,
 				timezone: group.timezone,
 				players,
 				confirmed: raids,

@@ -16,6 +16,8 @@ Each rule outweighs everything below it.
 
 The code is in `src/lib/planner.ts`. To add a job, add one line to `src/lib/jobs.ts`.
 
+A group sets a minimum and a maximum number of raids per week. Up to the minimum, any party that follows rule 1 will do. Raids beyond it are optional and need a standard split, no duplicate jobs and everyone marked as always in.
+
 ## Development
 
 Needs Node 22.17 or later and pnpm. The database for development runs inside Node, so Postgres is not needed.
@@ -65,6 +67,6 @@ node scripts/admin.js delete-group <code>
 
 ## License
 
-The code is licensed under [AGPL-3.0](LICENSE). This does not cover the game's names, which are © SQUARE ENIX and used here non-commercially. The font is Bricolage Grotesque, licensed under the [SIL Open Font License](static/OFL.txt).
+The code is licensed under [AGPL-3.0](LICENSE). This does not cover the images in `src/lib/icons` or the game's names, which are © SQUARE ENIX and used here non-commercially. The font is Marcellus, licensed under the [SIL Open Font License](static/OFL.txt).
 
 This is an unofficial fan project, not affiliated with or endorsed by Square Enix.

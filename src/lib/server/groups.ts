@@ -14,6 +14,8 @@ export interface Group {
 	fflogs_url: string | null;
 	size: GroupSize;
 	raid_minutes: number;
+	raids_per_week_min: number;
+	/** The maximum. */
 	raids_per_week: number;
 	timezone: string;
 	active: boolean;
@@ -21,7 +23,7 @@ export interface Group {
 export interface Access { group: Group; isLeader: boolean; playerId: string | null; session: string }
 export interface SavedRaid { id: string; start: number; minutes: number; picks: Pick[] }
 
-const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week, g.timezone, g.active';
+const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week_min, g.raids_per_week, g.timezone, g.active';
 const COOKIE = 'raid_planner_session';
 const HALF_YEAR = 180 * 86_400;
 const DAY = 86_400_000;

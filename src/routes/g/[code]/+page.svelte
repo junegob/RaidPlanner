@@ -3,11 +3,13 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Conflicts from '#lib/components/Conflicts.svelte';
+	import JobIcon from '#lib/components/JobIcon.svelte';
 	import LineupList from '#lib/components/LineupList.svelte';
+	import WeekStrip from '#lib/components/WeekStrip.svelte';
 	import { duration, listNames, zoneName } from '#lib/format.ts';
-	import { jobName, jobRole } from '#lib/jobs.ts';
+	import { jobName } from '#lib/jobs.ts';
 	import type { Option } from '#lib/planner.ts';
-	import { DAYS, describeDate, describeInstant, hhmm } from '#lib/time.ts';
+	import { DAYS, describeDate, describeInstant, hhmm, weekMinute } from '#lib/time.ts';
 
 	let { data, form } = $props();
 	const code = $derived(data.group.code);
@@ -16,6 +18,14 @@
 	onMount(() => (browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone));
 	const zone = $derived(data.viewerZone ?? browserZone ?? data.group.timezone);
 	const remaining = $derived(Math.max(0, data.group.raids_per_week - data.raids.length));
+	const needed = $derived(Math.max(0, data.group.raids_per_week_min - data.raids.length));
+	const perWeek = $derived([...new Set([data.group.raids_per_week_min, data.group.raids_per_week])].join('–'));
+	const week = $derived([
+		...data.raids.map((r) => ({ start: weekMinute(r.instant, zone), kind: 'confirmed' as const })),
+		...(data.plan?.suggested ?? []).map((o) => ({ start: weekMinute(o.instant, zone), kind: o.optional ? ('optional' as const) : ('suggested' as const) }))
+	]);
+	let closed = $state<unknown>(null);
+	const toast = $derived(form && form !== closed ? (form.problem ?? form.done) : null);
 	const people = (ids: string[]) => listNames(ids.map((id) => names[id] ?? 'someone'));
 	let copied = $state(false);
 	let starts = $state<Record<string, string>>({});
@@ -36,22 +46,27 @@
 
 <svelte:head><title>{data.group.name} – Raid Planner</title><meta name="robots" content="noindex" /></svelte:head>
 
-{#snippet when(instant: number, start: number)}
-	<h3>{describeInstant(instant, zone)}</h3>
-	{#if zone !== data.group.timezone}
-		<p class="hint">{DAYS[Math.floor(start / 1440)]} {hhmm(start)} in {zoneName(data.group.timezone)}</p>
-	{/if}
+{#snippet when(instant: number, start: number, state: string, on = false)}
+	<header>
+		<div>
+			<h2>{describeInstant(instant, zone)}</h2>
+			{#if zone !== data.group.timezone}<p class="hint">{DAYS[Math.floor(start / 1440)]} {hhmm(start)} in {zoneName(data.group.timezone)}</p>{/if}
+		</div>
+		<span class={['chip', { on }]}>{state}</span>
+	</header>
 {/snippet}
 
-{#snippet option(o: Option)}
-	<li class="card">
-		{@render when(o.instant, o.start)}
-		<LineupList picks={o.picks} {names} />
-		{#if o.broken}<p class="mark">Not the standard DPS split</p>{/if}
-		{#if o.duplicates.length}<p class="mark">Two players on {listNames(o.duplicates.map(jobName))}</p>{/if}
-		{#if o.missedAlwaysIn}<p class="mark">Leaves out someone marked as always in</p>{/if}
-		{#if o.subs.length}<p>Subs: {people(o.subs)}</p>{/if}
-		{#if o.away.length}<p class="hint">Not free: {people(o.away)}</p>{/if}
+{#snippet details(o: Option)}
+	<LineupList picks={o.picks} {names} me={data.playerId} />
+	{#if o.broken}<p class="mark">Not the standard DPS split</p>{/if}
+	{#if o.duplicates.length}<p class="mark">Two players on {listNames(o.duplicates.map(jobName))}</p>{/if}
+	{#if o.missedAlwaysIn}<p class="mark">Leaves out someone marked as always in</p>{/if}
+	<div class="bottom">
+		<p class="hint">
+			{#if o.subs.length}Subs: {people(o.subs)}.{/if}
+			{#if o.away.length}Not free: {people(o.away)}.{/if}
+			{#if !data.isLeader && o.latest > o.earliest}Could start until {describeInstant(o.instant + (o.latest - o.start) * 60_000, zone).split(' ')[1]}.{/if}
+		</p>
 		{#if data.isLeader}
 			<form method="POST" action="?/confirm" class="actions" use:enhance>
 				<input type="hidden" name="raids" value={payload([o])} />
@@ -62,132 +77,168 @@
 						</select>
 					</label>
 				{/if}
-				<button>Confirm</button>
+				<button class="primary">Confirm</button>
 			</form>
-		{:else if o.latest > o.earliest}
-			<p class="hint">Could start until {describeInstant(o.instant + (o.latest - o.start) * 60_000, zone).split(' ')[1]}</p>
 		{/if}
-	</li>
+	</div>
 {/snippet}
 
 {#if data.images.picture}<img class="picture" src={image('picture', data.images.picture)} alt="" />{/if}
-<div class="head">
+<div class={['head', { over: data.images.picture && data.images.logo }]}>
 	{#if data.images.logo}<img class="logo" src={image('logo', data.images.logo)} alt="" />{/if}
-	<div>
+	<div class="title">
 		<h1>{data.group.name}</h1>
-		<p class="hint">{data.group.size} players, {data.group.raids_per_week}× {duration(data.group.raid_minutes)} a week. Times shown for {zoneName(zone)}.</p>
+		<p class="hint">{data.group.size} players, {perWeek}× {duration(data.group.raid_minutes)} a week. Times shown for {zoneName(zone)}.</p>
+	</div>
+	<div class="actions">
+		<a class={['button', { primary: !data.playerId }]} href={resolve('/g/[code]/me', { code })}>{data.playerId ? 'My jobs and times here' : 'Add my jobs and times'}</a>
+		<a class="button" href={resolve('/g/[code]/manage', { code })}>{data.isLeader ? 'Manage group' : 'Leader login'}</a>
+		<button onclick={copyLink}>{copied ? 'Link copied' : 'Copy group link'}</button>
+		{#if data.group.fflogs_url}<a class="button" href={data.group.fflogs_url} target="_blank" rel="noopener noreferrer">FFLogs</a>{/if}
 	</div>
 </div>
 {#if data.group.description}<p class="description">{data.group.description}</p>{/if}
-<div class="actions">
-	<a class={['button', { quiet: data.playerId }]} href={resolve('/g/[code]/me', { code })}>{data.playerId ? 'My jobs and times here' : 'Add my jobs and times'}</a>
-	<a class="button quiet" href={resolve('/g/[code]/manage', { code })}>{data.isLeader ? 'Manage group' : 'Leader login'}</a>
-	<button class="quiet" onclick={copyLink}>{copied ? 'Link copied' : 'Copy group link'}</button>
-	{#if data.group.fflogs_url}<a class="button quiet" href={data.group.fflogs_url} target="_blank" rel="noopener noreferrer">FFLogs</a>{/if}
-</div>
 
-<div class="messages" aria-live="polite">
-	{#if form?.problem}<p class="notice error">{form.problem}</p>{/if}
-	{#if form?.done}<p class="notice">{form.done}</p>{/if}
+<div class="notices">
+	{#if !data.group.active}<p class="notice">This group is inactive. Its data is kept, but no new raid times are suggested.</p>{/if}
+	<Conflicts conflicts={data.conflicts} />
 </div>
-{#if !data.group.active}<p class="notice">This group is inactive. Its data is kept, but no new raid times are suggested.</p>{/if}
-<Conflicts conflicts={data.conflicts} />
+<WeekStrip raids={week} />
 
-{#if data.raids.length}
-	<section>
-		<h2>Raid schedule</h2>
-		<ul class="cards">
-			{#each data.raids as raid (raid.id)}
-				<li class="card confirmed">
-					{@render when(raid.instant, raid.start)}
+<div class="columns">
+	<div class="raids">
+		{#each data.raids as raid (raid.id)}
+			<article class="card confirmed">
+				{@render when(raid.instant, raid.start, 'Confirmed', true)}
+				<LineupList picks={raid.picks} {names} busy={raid.health.now} me={data.playerId} />
+				{#if raid.health.now.length || raid.health.left}<p class="mark">This lineup no longer works. {data.isLeader ? 'Remove it to get new suggestions.' : 'Ask your leader to plan it again.'}</p>{/if}
+				{#if raid.health.later}
+					<p class="mark">Clocks change: from {describeDate(raid.health.later.instant, zone)}, {people(raid.health.later.players)} will not be free at this time.</p>
+				{/if}
+				<div class="bottom">
 					<p class="hint">Every week, {duration(raid.minutes)}</p>
-					<LineupList picks={raid.picks} {names} busy={raid.health.now} />
-					{#if raid.health.now.length || raid.health.left}<p class="mark">This lineup no longer works. {data.isLeader ? 'Remove it to get new suggestions.' : 'Ask your leader to plan it again.'}</p>{/if}
-					{#if raid.health.later}
-						<p class="mark">Clocks change: from {describeDate(raid.health.later.instant, zone)}, {people(raid.health.later.players)} will not be free at this time.</p>
-					{/if}
 					{#if data.isLeader}
 						<form method="POST" action="?/cancel" use:enhance={({ cancel }) => { if (!confirm('Remove this raid from the schedule?')) cancel(); }}>
 							<input type="hidden" name="id" value={raid.id} />
-							<button class="quiet">Remove</button>
+							<button>Remove</button>
 						</form>
 					{/if}
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
+				</div>
+			</article>
+		{/each}
 
-{#if data.plan && remaining}
-	<section>
-		<h2>{data.raids.length ? 'Suggested next' : 'Suggested raids'}</h2>
-		{#if data.plan.suggested.length}
-			<ul class="cards">{#each data.plan.suggested as o (o.earliest)}{@render option(o)}{/each}</ul>
+		{#if data.plan && remaining}
+			{#each data.plan.suggested as o (o.earliest)}
+				<article class="card">
+					{@render when(o.instant, o.start, o.optional ? 'Optional' : 'Suggested')}
+					{@render details(o)}
+				</article>
+			{/each}
 			{#if data.isLeader && data.plan.suggested.length > 1}
-				<form method="POST" action="?/confirm" class="all" use:enhance>
+				<form method="POST" action="?/confirm" use:enhance>
 					<input type="hidden" name="raids" value={payload(data.plan.suggested)} />
 					<button>Confirm all {data.plan.suggested.length}</button>
 				</form>
 			{/if}
-			{#if data.plan.suggested.length < remaining}<p class="hint">You wanted {remaining} more {remaining === 1 ? 'raid' : 'raids'}, but no other time works for a full party.</p>{/if}
-		{:else if data.players.length < data.group.size}
-			<p>{data.players.length} of {data.group.size} players have joined. Share the group link and the join password to get the rest in.</p>
-		{:else}
-			<p>There is no time when a full party is free{data.raids.length ? ' besides the raids you already have' : ''}.</p>
+			{#if data.plan.suggested.length}
+				{#if data.plan.suggested.length < needed}<p class="hint">You need {needed} more {needed === 1 ? 'raid' : 'raids'} to reach your minimum, but no other time works for a full party.</p>{/if}
+			{:else}
+				<div class="empty">
+					{#if data.players.length < data.group.size}
+						<h2>{data.players.length} of {data.group.size} players have joined</h2>
+						<p>Share the group link and the join password to get the rest in.</p>
+					{:else if !needed}
+						<p>You have reached your minimum of {data.group.raids_per_week_min} a week, and no other time has a standard party.</p>
+					{:else}
+						<p>There is no time when a full party is free{data.raids.length ? ' besides the raids you already have' : ''}.</p>
+					{/if}
+				</div>
+			{/if}
+			{#if needed && data.plan.nearMisses.length && data.players.length >= data.group.size - 3}
+				<div class="card">
+					<h2>Closest times</h2>
+					<ul class="near">
+						{#each data.plan.nearMisses as n (n.start)}
+							<li><strong>{describeInstant(n.instant, zone)}</strong><span>missing {listNames([...new Set(n.missing)].map((m) => `${n.missing.filter((x) => x === m).length} ${m}`))}{#if n.away.length}. Not free: {people(n.away)}{/if}</span></li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 		{/if}
-		{#if data.plan.nearMisses.length && data.players.length >= data.group.size - 3}
-			<h3 class="closest">Closest times</h3>
-			<ul class="near">
-				{#each data.plan.nearMisses as n (n.start)}
-					<li><strong>{describeInstant(n.instant, zone)}</strong>, missing {listNames([...new Set(n.missing)].map((m) => `${n.missing.filter((x) => x === m).length} ${m}`))}{#if n.away.length}. Not free: {people(n.away)}{/if}</li>
-				{/each}
-			</ul>
+
+		{#if data.plan?.others.length}
+			<h2 class="also">Other times that work</h2>
+			{#each data.plan.others as o (o.earliest)}
+				<details class="card other">
+					<summary>
+						<strong>{describeInstant(o.instant, zone)}</strong>
+						<span class="icons">{#each o.picks as p (p.playerId)}<JobIcon job={p.job} size={22} label />{/each}</span>
+						{#if o.broken || o.duplicates.length || o.missedAlwaysIn}<span class="mark">not ideal</span>{/if}
+					</summary>
+					<div class="inside">{@render details(o)}</div>
+				</details>
+			{/each}
 		{/if}
-	</section>
-{/if}
+	</div>
 
-{#if data.plan?.others.length}
-	<section>
-		<h2>Other times that work</h2>
-		<ul class="cards">{#each data.plan.others as o (o.earliest)}{@render option(o)}{/each}</ul>
-	</section>
-{/if}
-
-<section>
-	<h2>Players ({data.players.length} of up to {data.maxPlayers})</h2>
-	{#if data.players.length}
+	<aside class="card">
+		<h2>Players</h2>
+		<p class="hint">{data.players.length} joined, room for {data.maxPlayers}</p>
 		<ul class="players">
 			{#each data.players as p (p.id)}
 				<li>
-					<strong>{p.name}</strong>
-					<span class="jobs">{#each p.lockedJob ? [p.lockedJob] : p.jobs as j (j)}<abbr class={jobRole(j)} title={jobName(j)}>{j}</abbr>{/each}</span>
+					<strong>{p.name}{#if p.id === data.playerId}{" "}<span class="hint">(you)</span>{/if}</strong>
+					<span class="icons">{#each p.lockedJob ? [p.lockedJob] : p.jobs as j (j)}<JobIcon job={j} size={24} label />{/each}</span>
 					{#if p.lockedJob || p.alwaysIn}<span class="hint">{[p.lockedJob && 'job locked', p.alwaysIn && 'always in'].filter(Boolean).join(', ')}</span>{/if}
 				</li>
-			{/each}
+			{:else}<li class="hint">Nobody has added their jobs yet.</li>{/each}
 		</ul>
-	{:else}
-		<p class="hint">Nobody has added their jobs yet.</p>
-	{/if}
-</section>
+	</aside>
+</div>
+
+<div class="toast-area" role="status">
+	{#if toast}<div class="toast"><span>{toast}</span><button onclick={() => (closed = form)}>Close</button></div>{/if}
+</div>
 
 <style>
-	.picture { display: block; width: 100%; max-height: 20rem; object-fit: cover; border-radius: 6px; margin-bottom: 1.25rem; }
-	.head { display: flex; gap: 1rem; align-items: center; }
-	.logo { width: 5rem; height: 5rem; object-fit: contain; border-radius: 6px; }
-	.description { white-space: pre-line; max-width: 42rem; margin: 0.5rem 0 1rem; }
-	.messages { margin-top: 1.25rem; }
-	.cards { list-style: none; display: grid; gap: 0.9rem; }
-	.cards .card { display: grid; gap: 0.6rem; }
-	.confirmed { border: 2px solid var(--accent); }
-	.mark { color: var(--warn); }
-	.inline { display: inline-flex; gap: 0.5rem; align-items: center; }
-	.inline select { width: auto; margin: 0; }
-	.cards .hint { margin: 0; }
-	.all { margin-top: 0.9rem; }
-	.closest { margin-top: 1.25rem; }
-	.near { margin: 0.4rem 0 0 1.2rem; display: grid; gap: 0.3rem; }
-	.players { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.8rem 1.5rem; }
-	.players strong { display: block; overflow-wrap: anywhere; }
-	.jobs { display: flex; flex-wrap: wrap; gap: 0 0.6rem; }
-	.jobs abbr { color: var(--role); text-decoration: none; font-weight: 600; }
+	.picture { width: 100%; height: clamp(140px, 24vw, 280px); object-fit: cover; border-radius: 14px; }
+	.head { position: relative; display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; margin: 16px 0; }
+	.head.over .logo { margin-top: -52px; }
+	.logo { width: 92px; height: 92px; object-fit: contain; background: var(--panel); border: 4px solid var(--bg); border-radius: 18px; }
+	.title { flex: 1 1 300px; min-width: 0; }
+	.title .hint { margin-top: 3px; }
+	.description { max-width: 720px; margin-bottom: 16px; white-space: pre-line; }
+	.notices { display: grid; gap: 8px; }
+	.notices:not(:empty) { margin-bottom: 14px; }
+	.columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin-top: 16px; }
+	.raids { display: grid; gap: 14px; }
+	article { display: grid; gap: 12px; }
+	.confirmed { border-color: var(--accent); }
+	article header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+	.mark { color: var(--warn); font-size: 14px; }
+	.bottom { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+	.bottom .hint { flex: 1 1 200px; }
+	.empty { display: grid; gap: 6px; }
+	.empty h2 { color: var(--text); }
+	.near { display: grid; margin-top: 8px; }
+	.near li { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 9px 0; }
+	.near li + li, .players li + li { border-top: 1px solid var(--line); }
+	.near strong { min-width: 130px; }
+	.near span { color: var(--muted); }
+	.also { margin-top: 12px; }
+	.other { padding: 0; }
+	.other summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; list-style-position: inside; }
+	.other summary strong { min-width: 130px; }
+	.other summary:hover strong { color: var(--accent); }
+	.inside { display: grid; gap: 12px; padding: 0 16px 16px; }
+	.icons { display: flex; flex-wrap: wrap; gap: 4px; }
+	.players { margin-top: 6px; }
+	.players li { display: grid; gap: 5px; padding: 10px 0; }
+	.players li:last-child { padding-bottom: 0; }
+	.players strong { overflow-wrap: anywhere; }
+	.toast-area { position: fixed; left: 50%; bottom: 20px; translate: -50%; z-index: 5; }
+	.toast { display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px 10px 18px; background: var(--text); color: var(--bg); border-radius: 12px; }
+	.toast button { padding: 4px 11px; background: none; border-color: currentColor; }
+	@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 640px) { .logo { width: 68px; height: 68px; } .head.over .logo { margin-top: -40px; } }
 </style>

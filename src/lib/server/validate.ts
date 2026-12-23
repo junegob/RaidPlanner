@@ -32,6 +32,13 @@ export class Form {
 		if (!allowed.includes(value)) this.fail(`Choose the ${label}.`);
 		return value;
 	}
+	perWeek() {
+		const counts = [1, 2, 3, 4, 5, 6, 7];
+		const min = this.oneOf('perWeekMin', 'minimum raids per week', counts);
+		const max = this.oneOf('perWeekMax', 'maximum raids per week', counts);
+		if (min > max) this.fail('The minimum raids per week cannot be higher than the maximum.');
+		return { min, max };
+	}
 	timezone(name = 'timezone') {
 		const value = this.raw(name);
 		if (!isTimezone(value)) this.fail('Choose a time zone.');

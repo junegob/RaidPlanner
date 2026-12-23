@@ -22,7 +22,7 @@ const party = (over: Partial<Player> = {}) =>
 	['PLD', 'WAR', 'WHM', 'SGE', 'MNK', 'DRG', 'BRD', 'BLM'].map((j) => player(j, over));
 const WINTER = Date.UTC(2027, 0, 13, 12);
 const plan = (players: Player[], over = {}) =>
-	planWeek({ size: 8, minutes: 180, perWeek: 1, timezone: 'Europe/Rome', players, confirmed: [], now: WINTER, ...over });
+	planWeek({ size: 8, minutes: 180, perWeekMin: 1, perWeekMax: 1, timezone: 'Europe/Rome', players, confirmed: [], now: WINTER, ...over });
 const jobOf = (l: { picks: { playerId: string; job: string }[] } | null, p: Player) => l?.picks.find((x) => x.playerId === p.id)?.job;
 
 describe('lineups', () => {
@@ -109,11 +109,11 @@ describe('weekly plan', () => {
 		expect(suggested[0]).toMatchObject({ start: at(1, 19), earliest: at(1, 19), latest: at(1, 20), away: [], subs: [] });
 	});
 	it('spreads raids over different days', async () => {
-		const { suggested } = await plan(party({ free: free('1 19-23', '3 19-23', '5 10-23') }), { perWeek: 3 });
+		const { suggested } = await plan(party({ free: free('1 19-23', '3 19-23', '5 10-23') }), { perWeekMin: 3, perWeekMax: 3 });
 		expect(suggested.map((s) => Math.floor(s.start / 1440))).toEqual([1, 3, 5]);
 	});
 	it('uses one day twice only when there is no other day', async () => {
-		const { suggested } = await plan(party({ free: free('5 10-23') }), { perWeek: 2 });
+		const { suggested } = await plan(party({ free: free('5 10-23') }), { perWeekMin: 2, perWeekMax: 2 });
 		expect(suggested.map((s) => s.start)).toEqual([at(5, 15), at(5, 18)]);
 		expect(suggested[0]).toMatchObject({ earliest: at(5, 10), latest: at(5, 15) });
 	});
@@ -127,14 +127,23 @@ describe('weekly plan', () => {
 	it('shares bench time between equal players', async () => {
 		const both = free('1 19-22', '3 19-22');
 		const a = player('BLM', { free: both }), b = player('SMN', { free: both });
-		const { suggested } = await plan([...party({ free: both }).slice(0, 7), a, b], { perWeek: 2 });
+		const { suggested } = await plan([...party({ free: both }).slice(0, 7), a, b], { perWeekMin: 2, perWeekMax: 2 });
 		expect(new Set(suggested.flatMap((s) => s.subs))).toEqual(new Set([a.id, b.id]));
 	});
 	it('only plans what is still missing next to confirmed raids', async () => {
 		const ps = party({ free: free('1 19-23', '3 19-23') });
 		const confirmed = [{ start: at(1, 19), minutes: 180, picks: [] }];
-		expect((await plan(ps, { perWeek: 2, confirmed })).suggested.map((s) => s.start)).toEqual([at(3, 19)]);
-		expect((await plan(ps, { perWeek: 1, confirmed })).suggested).toEqual([]);
+		expect((await plan(ps, { perWeekMin: 2, perWeekMax: 2, confirmed })).suggested.map((s) => s.start)).toEqual([at(3, 19)]);
+		expect((await plan(ps, { perWeekMin: 1, perWeekMax: 1, confirmed })).suggested).toEqual([]);
+	});
+	it('adds optional raids up to the maximum, but only with a standard party', async () => {
+		const days = free('1 19-22', '3 19-22', '5 19-22');
+		const ps = [...party({ free: days }).slice(0, 7), player('SAM', { free: days }), player('BLM', { free: free('1 19-22', '3 19-22') })];
+		const range = await plan(ps, { perWeekMin: 1, perWeekMax: 3 });
+		expect(range.suggested.map((s) => [Math.floor(s.start / 1440), s.optional])).toEqual([[1, false], [3, true]]);
+		expect(range.others.map((s) => [Math.floor(s.start / 1440), s.broken])).toEqual([[5, 1]]);
+		const strict = await plan(ps, { perWeekMin: 3, perWeekMax: 3 });
+		expect(strict.suggested.map((s) => [s.broken, s.optional])).toEqual([[0, false], [0, false], [1, false]]);
 	});
 	it('says what is missing when no party is possible', async () => {
 		const ps = party();
@@ -154,7 +163,7 @@ describe('weekly plan', () => {
 		const all = 'PLD WAR DRK GNB WHM SCH AST SGE MNK DRG NIN SAM RPR VPR BRD MCH DNC BLM SMN RDM PCT';
 		const ps = Array.from({ length: 16 }, (_, i) => player(all, { free: free(...[0, 1, 2, 3, 4, 5, 6].map((d) => `${d} ${8 + (i % 7)}-${16 + ((i * 5) % 8)}`)) }));
 		const start = performance.now();
-		expect((await plan(ps, { perWeek: 3 })).suggested).toHaveLength(3);
+		expect((await plan(ps, { perWeekMin: 3, perWeekMax: 3 })).suggested).toHaveLength(3);
 		expect(performance.now() - start).toBeLessThan(4000);
 	});
 });

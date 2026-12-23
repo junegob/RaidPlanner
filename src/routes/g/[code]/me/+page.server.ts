@@ -81,10 +81,10 @@ export const actions = {
 	},
 	password: async (event) => {
 		const { playerId, session } = await requireAccess(event);
-		if (!playerId) return fail(403, { problem: 'Log in first.' });
+		if (!playerId) return fail(403, { passwordProblem: 'Log in first.' });
 		const form = new Form(await event.request.formData());
 		const password = form.password('password', 'password', 6);
-		if (form.problem) return fail(400, { problem: form.problem });
+		if (form.problem) return fail(400, { passwordProblem: form.problem });
 		await query('UPDATE players SET password_hash = $1 WHERE id = $2', [await hashPassword(password), playerId]);
 		await query('UPDATE memberships SET player_id = NULL WHERE player_id = $1 AND session_hash <> $2', [playerId, session]);
 		return { done: 'Password changed. Other devices have to log in again.' };

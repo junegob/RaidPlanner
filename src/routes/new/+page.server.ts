@@ -16,7 +16,7 @@ export const actions = {
 		const name = form.text('name', 'group name', 60);
 		const size = form.oneOf('size', 'number of players', [4, 8]);
 		const minutes = form.oneOf('minutes', 'raid length', RAID_MINUTES);
-		const perWeek = form.oneOf('perWeek', 'raids per week', [1, 2, 3, 4, 5, 6, 7]);
+		const perWeek = form.perWeek();
 		const timezone = form.timezone();
 		const join = form.password('join', 'join password', 6);
 		const leader = form.password('leader', 'leader password', 8);
@@ -31,9 +31,9 @@ export const actions = {
 		const code = randomText(10);
 		const [joinHash, leaderHash] = await Promise.all([hashPassword(join), hashPassword(leader)]);
 		const [{ id }] = await query<{ id: string }>(
-			`INSERT INTO groups (code, name, size, raid_minutes, raids_per_week, timezone, join_hash, leader_hash)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-			[code, name, size, minutes, perWeek, timezone, joinHash, leaderHash]
+			`INSERT INTO groups (code, name, size, raid_minutes, raids_per_week_min, raids_per_week, timezone, join_hash, leader_hash)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			[code, name, size, minutes, perWeek.min, perWeek.max, timezone, joinHash, leaderHash]
 		);
 		await remember(event, id, { leader: true });
 		redirect(303, resolve('/g/[code]', { code }));

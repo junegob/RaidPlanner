@@ -32,6 +32,8 @@ export interface Option extends Lineup {
 	instant: number;
 	subs: string[];
 	away: string[];
+	/** More than the group's minimum. */
+	optional: boolean;
 }
 export interface NearMiss { start: number; instant: number; missing: string[]; away: string[] }
 export interface Plan { suggested: Option[]; others: Option[]; nearMisses: NearMiss[] }
@@ -228,7 +230,8 @@ const pause = () => new Promise<void>((done) => setTimeout(done, 0));
 export interface PlanInput {
 	size: GroupSize;
 	minutes: number;
-	perWeek: number;
+	perWeekMin: number;
+	perWeekMax: number;
 	timezone: string;
 	players: Player[];
 	confirmed: { start: number; minutes: number; picks: Pick[] }[];
@@ -237,7 +240,7 @@ export interface PlanInput {
 
 /** Suggests raids for a typical week. Next week is used to compare time zones. */
 export async function planWeek(input: PlanInput): Promise<Plan> {
-	const { size, minutes, perWeek, timezone, players, confirmed, now } = input;
+	const { size, minutes, perWeekMin, perWeekMax, timezone, players, confirmed, now } = input;
 	const monday = nextMonday(now, timezone);
 
 	type Run = { mask: number; earliest: number; latest: number };
@@ -295,7 +298,8 @@ export async function planWeek(input: PlanInput): Promise<Plan> {
 			latest: run.latest,
 			instant: occurrence(monday, start, timezone),
 			subs: present(run.mask).filter((p) => !inParty.has(p.id)).map((p) => p.id),
-			away: absent(run.mask)
+			away: absent(run.mask),
+			optional: false
 		};
 	};
 	const ranked = runs
@@ -334,14 +338,18 @@ export async function planWeek(input: PlanInput): Promise<Plan> {
 		while (latest < run.latest && isOpen(latest + STEP)) latest += STEP;
 		return { mask: run.mask, earliest, latest };
 	};
-	while (suggested.length < perWeek - confirmed.length) {
-		const open = ranked.filter(({ run }) => openPart(run));
+	while (confirmed.length + suggested.length < perWeekMax) {
+		const optional = confirmed.length + suggested.length >= perWeekMin;
+		const clean = (l: Lineup) => !l.broken && !l.duplicates.length && !l.missedAlwaysIn;
+		// Extra raids are only worth suggesting with a proper party.
+		const open = ranked.filter(({ run, option }) => (!optional || clean(option)) && openPart(run));
 		const next =
 			open.find(({ option }) => !usedDays.has(Math.floor(option.start / 1440))) ?? open[0];
 		if (!next) break;
 		usedRuns.add(next.run);
 		const run = openPart(next.run)!;
 		const option = toOption(run, solve(present(run.mask), size, played)!);
+		option.optional = optional;
 		suggested.push(option);
 		count(option.picks);
 		taken.push({ start: option.start, minutes });

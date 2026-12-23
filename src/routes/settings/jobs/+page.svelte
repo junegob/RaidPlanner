@@ -23,15 +23,15 @@
 <h1>My jobs</h1>
 <p class="hint">Your usual jobs, favourite first. They are filled in when you join a group, and you can still change them there. {stored ? 'Saved automatically in this browser.' : 'This browser does not allow saving, so they will be lost when you leave.'}</p>
 
-<form method="POST" class="form wide" use:enhance={() => async ({ update }) => update({ reset: false })}>
-	<JobPicker bind:jobs />
+<form method="POST" class="form" use:enhance={() => async ({ update }) => update({ reset: false })}>
+	<div class="card"><JobPicker bind:jobs /></div>
 	{#if ready && jobs.length && outdated.length}
-		<div class="card">
+		<div class="card update">
 			<h2>Update groups you already joined?</h2>
 			{#each outdated as e (e.code)}
 				<label class="check"><input type="checkbox" name="group" value={e.code} /> {e.name} <span class="who">as {e.player}</span></label>
 			{/each}
-			<button>Use these jobs there too</button>
+			<button class="primary">Use these jobs there too</button>
 		</div>
 	{/if}
 	<div aria-live="polite">
@@ -41,7 +41,8 @@
 </form>
 
 <style>
-	.form { margin-top: 1.25rem; }
-	.card { display: grid; gap: 0.5rem; justify-items: start; }
+	.form { margin-top: 16px; }
+	h1 + .hint { max-width: 720px; margin-top: 4px; }
+	.update { display: grid; gap: 10px; justify-items: start; }
 	.who { color: var(--muted); }
 </style>

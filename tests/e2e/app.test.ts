@@ -18,8 +18,11 @@ async function createGroup(page: Page, name: string, size: '4' | '8' = '4') {
 	await page.goto('/raid-planner/new');
 	await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Rome');
 	await page.getByLabel('Group name').fill(name);
-	await page.locator('select[name=size]').selectOption(size);
-	await page.getByLabel('Raids per week').selectOption('1');
+	await page.locator(`input[name=size][value="${size}"]`).check();
+	await page.locator('select[name=perWeekMin]').selectOption('3');
+	await expect(page.locator('select[name=perWeekMax]')).toHaveValue('3');
+	await page.locator('select[name=perWeekMax]').selectOption('1');
+	await expect(page.locator('select[name=perWeekMin]')).toHaveValue('1');
 	await page.getByLabel('Join password').fill('join-us');
 	await page.getByLabel('Leader password').fill('leader-secret');
 	await page.getByRole('button', { name: 'Create group' }).click();
@@ -71,7 +74,7 @@ test('a light party goes from nothing to a confirmed raid', async ({ page, brows
 	await expect(caster.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
 	await page.locator('.inline select').selectOption('20:00');
 	await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-	await expect(page.getByRole('heading', { name: 'Raid schedule' })).toBeVisible();
+	await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Tuesday 20:00' })).toBeVisible();
 
 	// A player who changes their times shows up as a problem in the schedule.
@@ -155,11 +158,17 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await noSideScroll(page);
 	await page.screenshot({ path: `test-results/manage-${info.project.name}.png`, fullPage: true });
 
+	await page.locator('select[name=perWeekMax]').selectOption('2');
+	await page.getByRole('button', { name: 'Save raid settings' }).click();
+	await expect(page.getByText('Raid settings saved.')).toBeVisible();
+	await expect(page.locator('select[name=perWeekMax]')).toHaveValue('2');
+
 	page.on('dialog', (d) => d.accept());
 	await page.getByRole('button', { name: 'Reset password' }).click();
 	const code = await page.locator('code').innerText();
 	await page.goto(url);
 	await expect(page.locator('.picture')).toBeVisible();
+	await expect(page.getByText('1–2× 3 hours a week')).toBeVisible();
 	await expect(page.getByText('job locked')).toBeVisible();
 	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
 	await page.getByText('Already added yourself? Log in').click();
@@ -176,7 +185,11 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await page.goto('/raid-planner');
 	await expect(page.getByRole('heading', { name: 'Inactive' })).toBeVisible();
 	await page.goto(`${url}/manage`);
-	await page.getByLabel('Type Dress Up to confirm').fill('Dress Up');
+	// A wrong name says so where the leader is looking; capitals and extra spaces are fine.
+	await page.getByLabel('Type Dress Up to confirm').fill('Dress');
+	await page.getByRole('button', { name: 'Delete group' }).click();
+	await expect(page.getByText('That is not the name of this group.')).toBeInViewport();
+	await page.getByLabel('Type Dress Up to confirm').fill(' dress  up');
 	await page.getByRole('button', { name: 'Delete group' }).click();
 	await expect(page).toHaveURL(/raid-planner\/?$/);
 	expect((await page.request.get(url)).status()).toBe(404);
@@ -210,7 +223,7 @@ test('default jobs, copied times and conflicts across two groups', async ({ page
 		await Promise.all([['Healer', 'Sage'], ['Melee', 'Ninja'], ['Ranged', 'Dancer']].map(async ([n, j]) => (await join(browser, url, n, [j])).context().close()));
 		await page.reload();
 		await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-		await expect(page.getByRole('heading', { name: 'Raid schedule' })).toBeVisible();
+		await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
 	}
 	await expect(page.getByText('You have two raids at the same time')).toBeVisible();
 	await page.goto(`${urls[0]}/manage`);
