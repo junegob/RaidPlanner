@@ -134,6 +134,11 @@ test('passwords protect the group', async ({ page, browser }) => {
 test('the leader can dress up, pause and delete the group', async ({ page }, info) => {
 	const url = await createGroup(page, 'Dress Up');
 	await addMe(page, 'Solo Sam', ['Samurai', 'Bard']);
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.getByRole('button', { name: 'Copy group link' }).click();
+	await expect(page.getByText('Link copied')).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+	await expect(page.getByText('Link copied')).toBeHidden();
 	await page.getByRole('link', { name: 'Manage group' }).click();
 	const picture = await sharp({ create: { width: 1600, height: 700, channels: 3, background: '#7755aa' } }).jpeg().withExif({ IFD0: { Copyright: 'secret-place' } }).toBuffer();
 	await page.getByLabel('Short description').fill('We wipe,\nbut with style.');
@@ -260,4 +265,98 @@ test('times can be painted with the mouse and toggled with the keyboard', async 
 	await expect(cell('Tuesday 19:00')).toBeChecked();
 	await page.keyboard.press('ArrowDown');
 	await expect(cell('Tuesday 19:30')).toBeFocused();
+});
+
+test('a group without a join password is entered with single-use links', async ({ page, browser }, info) => {
+	await page.goto('/raid-planner/new');
+	await page.getByLabel('Group name').fill('Invite Only');
+	const leader = page.getByRole('textbox', { name: 'Leader password' });
+	await page.getByRole('button', { name: 'Suggest a password' }).last().click();
+	await expect(leader).toHaveValue(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+	await expect(leader).toHaveAttribute('type', 'text');
+	const leaderPassword = await leader.inputValue();
+	await page.getByRole('button', { name: 'Suggest a password' }).last().click();
+	await expect(leader).not.toHaveValue(leaderPassword);
+	await leader.fill(leaderPassword);
+	await expect(leader).toHaveAttribute('type', 'password');
+	await page.getByRole('button', { name: 'Suggest a password' }).last().click();
+	await leader.fill(leaderPassword);
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/new-${info.project.name}.png`, fullPage: true });
+	await page.getByRole('button', { name: 'Create group' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Invite Only' })).toBeVisible();
+	const url = page.url();
+	await page.getByRole('link', { name: 'Manage group' }).click();
+	await page.getByLabel('How many').selectOption('2');
+	await page.getByRole('button', { name: 'Create invite links' }).click();
+	const first = await page.getByLabel('Invite link 1', { exact: true }).inputValue();
+	const second = await page.getByLabel('Invite link 2', { exact: true }).inputValue();
+	expect(first).toMatch(new RegExp(`^${url}/join#invite=[\\w-]{22}$`));
+	expect(second).not.toBe(first);
+	await expect(page.getByText('2 unused links')).toBeVisible();
+	await noSideScroll(page);
+
+	const open = async () => watch(await (await browser.newContext({ timezoneId: 'Europe/Rome' })).newPage());
+	const guest = await open();
+	const sent: string[] = [];
+	guest.on('request', (r) => sent.push(r.url()));
+	await guest.goto(url);
+	await expect(guest.getByText('You need an invite link')).toBeVisible();
+	await guest.goto(first);
+	await guest.getByRole('button', { name: 'Join group' }).click();
+	await addMe(guest, 'Guest Gil', ['Bard']);
+	expect(sent.some((u) => u.includes(first.split('=')[1]))).toBe(false);
+
+	// The same link does not work twice, and a member does not use one up.
+	const late = await open();
+	await late.goto(first);
+	await late.getByRole('button', { name: 'Join group' }).click();
+	await expect(late.getByText('This invite link was already used')).toBeVisible();
+	await guest.goto(second);
+	await expect(guest.getByRole('link', { name: 'My jobs and times here' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByText('1 unused link')).toBeVisible();
+
+	// Players come back with their own password; unknown names get the same answer.
+	await late.getByRole('button', { name: "I'm already a player here" }).click();
+	for (const [name, password] of [['Nobody', 'my-password'], ['Guest Gil', 'wrong-one']]) {
+		await late.getByLabel('Character name').fill(name);
+		await late.getByLabel('Your own password').fill(password);
+		const done = late.waitForResponse((r) => r.request().method() === 'POST');
+		await late.getByRole('button', { name: 'Enter group' }).click();
+		await done;
+		await expect(late.getByText('That name and password do not match.')).toBeVisible();
+	}
+	await late.getByLabel('Character name').fill('guest gil');
+	await late.getByLabel('Your own password').fill('my-password');
+	await late.getByRole('button', { name: 'Enter group' }).click();
+	await expect(late.getByRole('link', { name: 'My jobs and times here' })).toBeVisible();
+
+	// Cancelled links stop working, and the leader password still opens the group.
+	page.on('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Cancel all unused links' }).click();
+	await expect(page.getByText('All unused invite links are cancelled.')).toBeVisible();
+	const other = await open();
+	await other.goto(second);
+	await other.getByRole('button', { name: 'Join group' }).click();
+	await expect(other.getByText('This invite link was already used')).toBeVisible();
+	await other.getByRole('button', { name: "I'm a leader" }).click();
+	await other.getByLabel('Leader password').fill(leaderPassword);
+	await other.getByRole('button', { name: 'Enter group' }).click();
+	await expect(other.getByRole('link', { name: 'Manage group' })).toBeVisible();
+
+	// With a password the group opens up again; removing it logs players out.
+	await page.getByLabel('New join password').fill('join-us');
+	await page.getByRole('button', { name: 'Set join password' }).click();
+	await expect(page.getByText('Join password set.')).toBeVisible();
+	const third = await open();
+	await third.goto(url);
+	await third.getByLabel('Password').fill('join-us');
+	await third.getByRole('button', { name: 'Enter group' }).click();
+	await expect(third.getByRole('link', { name: 'Add my jobs and times' })).toBeVisible();
+	await page.getByRole('button', { name: 'Remove join password' }).click();
+	await expect(page.getByText('Join password removed.')).toBeVisible();
+	await third.reload();
+	await expect(third.getByText('You need an invite link')).toBeVisible();
+	for (const p of [guest, late, other, third]) await p.context().close();
 });

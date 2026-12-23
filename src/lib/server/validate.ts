@@ -21,8 +21,9 @@ export class Form {
 		if (/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value)) this.fail(`The ${label} contains characters that cannot be used.`);
 		return value;
 	}
-	password(name: string, label: string, min: number) {
+	password(name: string, label: string, min: number, required = true) {
 		const value = this.raw(name);
+		if (!value && !required) return '';
 		if (value.length < min) this.fail(`The ${label} needs at least ${min} characters.`);
 		if (value.length > 200) this.fail(`The ${label} is too long.`);
 		return value;

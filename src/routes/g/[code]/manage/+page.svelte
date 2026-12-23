@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import CopyLink from '#lib/components/CopyLink.svelte';
 	import JobIcon from '#lib/components/JobIcon.svelte';
+	import NewPassword from '#lib/components/NewPassword.svelte';
 	import PartySize from '#lib/components/PartySize.svelte';
 	import PerWeek from '#lib/components/PerWeek.svelte';
 	import TimezoneSelect from '#lib/components/TimezoneSelect.svelte';
 	import { duration } from '#lib/format.ts';
 	import { jobName } from '#lib/jobs.ts';
+	import { maxPlayers } from '#lib/planner.ts';
+	import type { SubmitFunction } from './$types';
 
 	let { data, form } = $props();
 	const l = $derived(data.leader);
@@ -18,6 +22,22 @@
 	const ask = (question: string) => ({ cancel }: { cancel: () => void }) => {
 		if (!confirm(question)) return cancel();
 		return save();
+	};
+
+	let links = $state<string[]>([]);
+	const createLinks: SubmitFunction = () => async ({ result, update }) => {
+		if (result.type === 'success' && result.data && 'invites' in result.data) {
+			const base = new URL(resolve('/g/[code]/join', { code: data.code }), location.href).href;
+			links = [...links, ...(result.data.invites as string[]).map((token) => `${base}#invite=${token}`)];
+		}
+		await update({ reset: false });
+	};
+	const cancelLinks: SubmitFunction = ({ cancel }) => {
+		if (!confirm('Cancel all unused invite links? They stop working.')) return cancel();
+		return async ({ result, update }) => {
+			if (result.type === 'success') links = [];
+			await update({ reset: false });
+		};
 	};
 </script>
 
@@ -120,14 +140,43 @@
 	</section>
 
 	<section class="card">
-		<h2>Passwords</h2>
-		<form method="POST" action="?/joinPassword" class="form" use:enhance>
-			<label>New join password <span>Everyone except leaders has to enter it again.</span><input name="password" type="text" autocomplete="off" required minlength="6" maxlength="200" /></label>
-			{@render message('joinPassword')}
-			<div><button>Change join password</button></div>
+		<h2>Joining</h2>
+		<h3>Invite links</h3>
+		<p class="hint">Each link lets one person in, without the join password, and expires after {l.inviteDays} days.</p>
+		<form method="POST" action="?/invites" class="actions" use:enhance={createLinks}>
+			<label class="inline">How many <select name="count" value="1">{#each { length: maxPlayers(l.group.size) }, i (i)}<option value={String(i + 1)}>{i + 1}</option>{/each}</select></label>
+			<button class="primary">Create invite links</button>
 		</form>
-		<form method="POST" action="?/leaderPassword" class="form second" use:enhance>
-			<label>New leader password <span>Other leaders have to log in again.</span><input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+		{#if links.length}
+			<div class="links">
+				<p class="hint">Copy them now, they are not shown again. Send each one to a different person.</p>
+				{#each links as link, i (link)}<CopyLink {link} label="Invite link {i + 1}" />{/each}
+			</div>
+		{/if}
+		{@render message('invites')}
+		{#if l.openInvites}
+			<form method="POST" action="?/cancelInvites" class="actions unused" use:enhance={cancelLinks}>
+				<span>{l.openInvites} unused {l.openInvites === 1 ? 'link' : 'links'}</span><button>Cancel all unused links</button>
+			</form>
+		{/if}
+
+		<h3 class="second">Join password</h3>
+		<p class="hint">{l.group.has_password ? 'Anyone with the group link and this password can join. Changing or removing it logs out everyone except leaders.' : 'This group has none, so people can only join with an invite link.'}</p>
+		<form method="POST" action="?/joinPassword" class="form" use:enhance>
+			<NewPassword label="New join password" name="password" min={6} shown />
+			<div class="actions">
+				<button>{l.group.has_password ? 'Change join password' : 'Set join password'}</button>
+				{#if l.group.has_password}<button form="remove-join">Remove join password</button>{/if}
+			</div>
+		</form>
+		<form id="remove-join" method="POST" action="?/removeJoinPassword" use:enhance={ask('Remove the join password? New people will need an invite link, and everyone except leaders is logged out.')}></form>
+		{@render message('joinPassword')}
+	</section>
+
+	<section class="card">
+		<h2>Leader password</h2>
+		<form method="POST" action="?/leaderPassword" class="form" use:enhance>
+			<NewPassword label="New leader password" name="password" min={8} hint="Other leaders have to log in again." />
 			{@render message('leaderPassword')}
 			<div><button>Change leader password</button></div>
 		</form>
@@ -160,7 +209,12 @@
 	h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 	.icons { display: flex; flex-wrap: wrap; gap: 4px; }
 	.hint { margin-bottom: 12px; }
-	.second { margin-top: 20px; }
+	.second { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+	section > h3 + .hint { margin-top: 2px; }
+	section > form + .message, .links + .message { margin-top: 12px; }
+	.links { display: grid; gap: 8px; margin-top: 14px; }
+	.links .hint { margin: 0; }
+	.unused { margin-top: 12px; color: var(--muted); font-size: 14px; }
 	.check { margin-top: 6px; }
 	li .check { margin: 0 6px; }
 	code { font-weight: 700; user-select: all; }

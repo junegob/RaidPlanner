@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Conflicts from '#lib/components/Conflicts.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import JobIcon from '#lib/components/JobIcon.svelte';
 	import LineupList from '#lib/components/LineupList.svelte';
 	import WeekStrip from '#lib/components/WeekStrip.svelte';
@@ -41,6 +42,7 @@
 	async function copyLink() {
 		await navigator.clipboard.writeText(location.origin + location.pathname);
 		copied = true;
+		setTimeout(() => (copied = false), 3000);
 	}
 </script>
 
@@ -83,6 +85,10 @@
 	</div>
 {/snippet}
 
+{#snippet iconLink(href: string, label: string, icon: 'calendar' | 'sliders' | 'key')}
+	<a class="button outlined icon" {href} aria-label={label} title={label}><Icon name={icon} /></a>
+{/snippet}
+
 {#if data.images.picture}<img class="picture" src={image('picture', data.images.picture)} alt="" />{/if}
 <div class={['head', { over: data.images.picture && data.images.logo }]}>
 	{#if data.images.logo}<img class="logo" src={image('logo', data.images.logo)} alt="" />{/if}
@@ -91,10 +97,12 @@
 		<p class="hint">{data.group.size} players, {perWeek}× {duration(data.group.raid_minutes)} a week. Times shown for {zoneName(zone)}.</p>
 	</div>
 	<div class="actions">
-		<a class={['button', { primary: !data.playerId }]} href={resolve('/g/[code]/me', { code })}>{data.playerId ? 'My jobs and times here' : 'Add my jobs and times'}</a>
-		<a class="button" href={resolve('/g/[code]/manage', { code })}>{data.isLeader ? 'Manage group' : 'Leader login'}</a>
-		<button onclick={copyLink}>{copied ? 'Link copied' : 'Copy group link'}</button>
-		{#if data.group.fflogs_url}<a class="button" href={data.group.fflogs_url} target="_blank" rel="noopener noreferrer">FFLogs</a>{/if}
+		{#if data.playerId}{@render iconLink(resolve('/g/[code]/me', { code }), 'My jobs and times here', 'calendar')}
+		{:else}<a class="button primary" href={resolve('/g/[code]/me', { code })}>Add my jobs and times</a>{/if}
+		{@render iconLink(resolve('/g/[code]/manage', { code }), data.isLeader ? 'Manage group' : 'Leader login', data.isLeader ? 'sliders' : 'key')}
+		<button class="outlined icon" aria-label="Copy group link" title="Copy group link" onclick={copyLink}><Icon name={copied ? 'check' : 'link'} /></button>
+		<span class="copied" role="status">{copied ? 'Link copied' : ''}</span>
+		{#if data.group.fflogs_url}<a class="button outlined icon" href={data.group.fflogs_url} target="_blank" rel="noopener noreferrer" aria-label="FFLogs" title="FFLogs"><Icon name="chart" /></a>{/if}
 	</div>
 </div>
 {#if data.group.description}<p class="description">{data.group.description}</p>{/if}
@@ -137,7 +145,7 @@
 			{#if data.isLeader && data.plan.suggested.length > 1}
 				<form method="POST" action="?/confirm" use:enhance>
 					<input type="hidden" name="raids" value={payload(data.plan.suggested)} />
-					<button>Confirm all {data.plan.suggested.length}</button>
+					<button class="outlined">Confirm all {data.plan.suggested.length}</button>
 				</form>
 			{/if}
 			{#if data.plan.suggested.length}
@@ -146,7 +154,7 @@
 				<div class="empty">
 					{#if data.players.length < data.group.size}
 						<h2>{data.players.length} of {data.group.size} players have joined</h2>
-						<p>Share the group link and the join password to get the rest in.</p>
+						<p>{data.group.has_password ? 'Share the group link and the join password to get the rest in.' : data.isLeader ? 'Create invite links under Manage group to get the rest in.' : 'Your leader can create invite links to get the rest in.'}</p>
 					{:else if !needed}
 						<p>You have reached your minimum of {data.group.raids_per_week_min} a week, and no other time has a standard party.</p>
 					{:else}
@@ -207,6 +215,10 @@
 	.logo { width: 92px; height: 92px; object-fit: contain; background: var(--panel); border: 4px solid var(--bg); border-radius: 18px; }
 	.title { flex: 1 1 300px; min-width: 0; }
 	.title .hint { margin-top: 3px; }
+	.icon { padding: 10px; }
+	.copied { font-size: 14px; color: var(--muted); }
+	/* Stays in the page while empty, so screen readers announce the message. */
+	.copied:empty { margin-left: -8px; }
 	.description { max-width: 720px; margin-bottom: 16px; white-space: pre-line; }
 	.notices { display: grid; gap: 8px; }
 	.notices:not(:empty) { margin-bottom: 14px; }

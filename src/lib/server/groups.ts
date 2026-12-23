@@ -19,11 +19,13 @@ export interface Group {
 	raids_per_week: number;
 	timezone: string;
 	active: boolean;
+	/** Without one, only invite links let people in. */
+	has_password: boolean;
 }
 export interface Access { group: Group; isLeader: boolean; playerId: string | null; session: string }
 export interface SavedRaid { id: string; start: number; minutes: number; picks: Pick[] }
 
-const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week_min, g.raids_per_week, g.timezone, g.active';
+const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week_min, g.raids_per_week, g.timezone, g.active, g.join_hash IS NOT NULL AS has_password';
 const COOKIE = 'raid_planner_session';
 const HALF_YEAR = 180 * 86_400;
 const DAY = 86_400_000;
@@ -73,7 +75,7 @@ export async function remember(event: RequestEvent, groupId: string, as: { leade
 }
 
 export async function findGroup(code: string) {
-	const [group] = await query<Group & { join_hash: string; leader_hash: string }>(
+	const [group] = await query<Group & { join_hash: string | null; leader_hash: string }>(
 		`SELECT ${GROUP}, g.join_hash, g.leader_hash FROM groups g WHERE g.code = $1`,
 		[code]
 	);
@@ -81,7 +83,12 @@ export async function findGroup(code: string) {
 	return group;
 }
 
-/** Every group page and action starts here. Visitors without access go to the password page. */
+export async function isMember(event: RequestEvent, groupId: string) {
+	if (!event.locals.session) return false;
+	return (await query('SELECT 1 FROM memberships WHERE session_hash = $1 AND group_id = $2', [event.locals.session, groupId])).length > 0;
+}
+
+/** Every group page and action starts here. Visitors without access go to the join page. */
 export async function requireAccess(event: RequestEvent): Promise<Access> {
 	const code = event.params.code!;
 	const [row] = event.locals.session
@@ -177,5 +184,6 @@ export const TOO_MANY = 'Too many wrong passwords. Wait 15 minutes and try again
 export async function purge() {
 	const groups = await query("DELETE FROM groups WHERE last_used_at < now() - interval '6 months' RETURNING id");
 	await query("DELETE FROM sessions WHERE last_seen_at < now() - interval '6 months'");
+	await query('DELETE FROM invites WHERE expires_at < now()');
 	if (groups.length) console.log(`Deleted ${groups.length} group(s) unused for six months.`);
 }

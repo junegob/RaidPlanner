@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import NewPassword from '#lib/components/NewPassword.svelte';
 	import PartySize from '#lib/components/PartySize.svelte';
 	import PerWeek from '#lib/components/PerWeek.svelte';
 	import TimezoneSelect from '#lib/components/TimezoneSelect.svelte';
@@ -19,9 +20,9 @@
 		<label>Raid length <select name="minutes" value="180">{#each data.raidMinutes as m (m)}<option value={String(m)}>{duration(m)}</option>{/each}</select></label>
 		<PerWeek />
 		<label>Time zone <span>Raids keep the same clock time here all year. Every player sets their own zone.</span><TimezoneSelect zones={data.zones} bind:value={timezone} guess /></label>
-		<label>Join password <span>Share this with your players, together with the group link.</span><input name="join" type="text" autocomplete="off" required minlength="6" maxlength="200" /></label>
-		<label>Leader password <span>Keep this one to yourself. It cannot be recovered if you lose it.</span><input name="leader" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
-		<p class="hint">Groups are not backed up. If the server's disk fails, you would have to set the group up again. Groups that nobody opens for six months are deleted.</p>
+		<NewPassword label="Join password (optional)" name="join" min={6} hint="Share it with your players, together with the group link. If you leave it empty, people can only join with the invite links you create." shown required={false} />
+		<NewPassword label="Leader password" name="leader" min={8} hint="Keep this one to yourself. It cannot be recovered if you lose it." />
+		<p class="hint">Groups that nobody opens for six months are deleted.</p>
 		<div aria-live="polite">{#if form?.problem}<p class="notice error">{form.problem}</p>{/if}</div>
 		<div><button class="primary" disabled={busy}>Create group</button></div>
 	</form>

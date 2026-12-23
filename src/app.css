@@ -40,6 +40,9 @@ button, .button, input, select, textarea { font: inherit; color: inherit; }
 button, .button { display: inline-block; padding: 8px 14px; background: var(--raised); border: 1px solid transparent; border-radius: 8px; cursor: pointer; text-align: center; text-decoration: none; white-space: nowrap; }
 button:hover:not(:disabled), .button:hover { border-color: var(--edge); }
 button:disabled { opacity: 0.45; cursor: default; }
+/* For buttons on the page itself, where the usual grey hardly shows. */
+.outlined { background: var(--panel); border-color: var(--edge); font-weight: 600; }
+.outlined:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .primary:hover:not(:disabled) { border-color: transparent; filter: brightness(1.08); }
 .danger { background: transparent; border-color: var(--bad); color: var(--bad); }

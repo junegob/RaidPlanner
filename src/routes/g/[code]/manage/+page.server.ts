@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import { query, transaction } from '#lib/server/db.ts';
 import { TOO_MANY, findGroup, getPlayers, remember, requireAccess, requireLeader, tryPassword } from '#lib/server/groups.ts';
 import { ImageError, prepareImage, saveImage } from '#lib/server/images.ts';
+import { INVITE_DAYS, createInvites } from '#lib/server/invites.ts';
 import { hashPassword, randomText } from '#lib/server/passwords.ts';
 import { Form, RAID_MINUTES } from '#lib/server/validate.ts';
 import { ZONES } from '#lib/server/zones.ts';
@@ -13,9 +14,10 @@ import type { Actions, PageServerLoad } from './$types';
 export const load = (async (event) => {
 	const { group, isLeader } = await requireAccess(event);
 	if (!isLeader) return { leader: null, name: group.name, code: group.code };
-	const [players, images] = await Promise.all([
+	const [players, images, [{ open }]] = await Promise.all([
 		getPlayers(group.id),
-		query<{ kind: string }>('SELECT kind FROM images WHERE group_id = $1', [group.id])
+		query<{ kind: string }>('SELECT kind FROM images WHERE group_id = $1', [group.id]),
+		query<{ open: number }>('SELECT count(*)::int AS open FROM invites WHERE group_id = $1 AND expires_at > now()', [group.id])
 	]);
 	const { id: _, ...shown } = group;
 	return {
@@ -26,7 +28,9 @@ export const load = (async (event) => {
 			images: images.map((i) => i.kind),
 			players: players.map(({ id, name, jobs, lockedJob, alwaysIn }) => ({ id, name, jobs, lockedJob, alwaysIn })),
 			zones: ZONES,
-			raidMinutes: RAID_MINUTES
+			raidMinutes: RAID_MINUTES,
+			openInvites: open,
+			inviteDays: INVITE_DAYS
 		}
 	};
 }) satisfies PageServerLoad;
@@ -118,7 +122,7 @@ export const actions = {
 			await query('DELETE FROM memberships WHERE player_id::text = $1 AND group_id = $2 AND NOT is_leader', [id, group.id]);
 			await query('DELETE FROM players WHERE id::text = $1 AND group_id = $2', [id, group.id]);
 		});
-		return { at: 'players', done: 'Player removed. Change the join password if they should not come back.' };
+		return { at: 'players', done: `Player removed. ${group.has_password ? 'Change the join password if they should not come back.' : 'They need a new invite link to come back.'}` };
 	},
 	active: async (event) => {
 		const { group } = await requireLeader(event);
@@ -126,14 +130,35 @@ export const actions = {
 		await query('UPDATE groups SET active = $1 WHERE id = $2', [active, group.id]);
 		return { at: 'active', done: active ? 'The group is active again.' : 'The group is now inactive.' };
 	},
+	invites: async (event) => {
+		const { group } = await requireLeader(event);
+		const form = new Form(await event.request.formData());
+		const count = form.oneOf('count', 'number of links', Array.from({ length: maxPlayers(group.size) }, (_, i) => i + 1));
+		if (form.problem) return fail(400, { at: 'invites', problem: form.problem });
+		const invites = await createInvites(group.id, count);
+		if (!invites) return fail(409, { at: 'invites', problem: 'There are too many unused links. Cancel them first.' });
+		return { at: 'invites', invites };
+	},
+	cancelInvites: async (event) => {
+		const { group } = await requireLeader(event);
+		await query('DELETE FROM invites WHERE group_id = $1', [group.id]);
+		return { at: 'invites', done: 'All unused invite links are cancelled.' };
+	},
+	removeJoinPassword: async (event) => {
+		const { group } = await requireLeader(event);
+		await query('UPDATE groups SET join_hash = NULL WHERE id = $1', [group.id]);
+		await query('DELETE FROM memberships WHERE group_id = $1 AND NOT is_leader', [group.id]);
+		return { at: 'joinPassword', done: 'Join password removed. New people need an invite link. Everyone except leaders is logged out; players can come back with their name and own password.' };
+	},
 	joinPassword: async (event) => {
 		const { group } = await requireLeader(event);
 		const form = new Form(await event.request.formData());
 		const password = form.password('password', 'join password', 6);
 		if (form.problem) return fail(400, { at: 'joinPassword', problem: form.problem });
 		await query('UPDATE groups SET join_hash = $1 WHERE id = $2', [await hashPassword(password), group.id]);
+		if (!group.has_password) return { at: 'joinPassword', done: 'Join password set. Share it together with the group link.' };
 		await query('DELETE FROM memberships WHERE group_id = $1 AND NOT is_leader', [group.id]);
-		return { at: 'joinPassword', done: 'Join password changed. Everyone except leaders has to enter it again.' };
+		return { at: 'joinPassword', done: 'Join password changed. Everyone except leaders is logged out; players can come back with their name and own password.' };
 	},
 	leaderPassword: async (event) => {
 		const { group, session } = await requireLeader(event);

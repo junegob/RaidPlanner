@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import JobPicker from '#lib/components/JobPicker.svelte';
+	import NewPassword from '#lib/components/NewPassword.svelte';
 	import TimezoneSelect from '#lib/components/TimezoneSelect.svelte';
 	import WeekGrid from '#lib/components/WeekGrid.svelte';
 	import { jobName } from '#lib/jobs.ts';
@@ -76,7 +77,7 @@
 			<label>Your time zone <TimezoneSelect zones={data.zones} bind:value={timezone} guess={!data.me} /></label>
 		</div>
 		{#if !data.me}
-			<label>Choose a password <span>For changing your entry later, or from another device.</span><input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="200" /></label>
+			<NewPassword label="Choose a password" name="password" min={6} hint="For changing your entry later, or from another device." />
 		{/if}
 		</div>
 		<div class="part card">
@@ -104,7 +105,7 @@
 	<h2>{data.me ? 'Password and leaving' : 'Leaving'}</h2>
 	{#if data.me}
 		<form method="POST" action="?/password" class="form" use:enhance>
-			<label>New password <input name="password" type="password" autocomplete="new-password" required minlength="6" maxlength="200" /></label>
+			<NewPassword label="New password" name="password" min={6} />
 			<div aria-live="polite">{#if form?.passwordProblem}<p class="notice error">{form.passwordProblem}</p>{/if}</div>
 			<div><button>Change password</button></div>
 		</form>

@@ -57,6 +57,14 @@ describe('form values', () => {
 			expect(f.problem).toMatch(/raids per week/);
 		}
 	});
+	it('lets the join password be empty, but not short', () => {
+		const empty = form({ join: '' });
+		expect(empty.password('join', 'join password', 6, false)).toBe('');
+		expect(empty.problem).toBeNull();
+		const short = form({ join: 'abc' });
+		short.password('join', 'join password', 6, false);
+		expect(short.problem).toMatch(/at least 6/);
+	});
 	it('rejects made-up jobs, repeats and hidden characters', () => {
 		for (const jobs of ['', 'PLD,PLD', 'PLD,XXX']) {
 			const f = form({ jobs });

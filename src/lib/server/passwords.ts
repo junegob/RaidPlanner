@@ -36,6 +36,9 @@ export async function verifyPassword(password: string, stored: string) {
 	return timingSafeEqual(actual, expected);
 }
 
+/** Fits no password. Checking it takes as long as checking a real one. */
+export const unknownPlayerHash = ['scrypt', COST.N, COST.r, COST.p, randomBytes(16).toString('base64'), randomBytes(KEY).toString('base64')].join('$');
+
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const randomText = (length: number) =>
 	Array.from({ length }, () => LETTERS[randomInt(LETTERS.length)]).join('');

@@ -2,7 +2,7 @@
 
 Finds raid times and a party for a FINAL FANTASY XIV group. Everyone enters the jobs they can play, favourite first, and when they are free every week. The planner suggests raid nights and who plays what, for groups of 4 or 8.
 
-It runs at `junegob.eu/raid-planner`. There are no accounts: a group has a join password and a leader password, and each player sets their own.
+It runs at `junegob.eu/raid-planner`. There are no accounts: people join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
 
 ## How a party is picked
 

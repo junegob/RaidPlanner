@@ -18,7 +18,7 @@ export const actions = {
 		const minutes = form.oneOf('minutes', 'raid length', RAID_MINUTES);
 		const perWeek = form.perWeek();
 		const timezone = form.timezone();
-		const join = form.password('join', 'join password', 6);
+		const join = form.password('join', 'join password', 6, false);
 		const leader = form.password('leader', 'leader password', 8);
 		if (!form.problem && join === leader) form.problem = 'Use two different passwords.';
 		if (form.problem) return fail(400, { problem: form.problem });
@@ -29,7 +29,7 @@ export const actions = {
 		countAttempt('create', 3_600_000);
 
 		const code = randomText(10);
-		const [joinHash, leaderHash] = await Promise.all([hashPassword(join), hashPassword(leader)]);
+		const [joinHash, leaderHash] = await Promise.all([join ? hashPassword(join) : null, hashPassword(leader)]);
 		const [{ id }] = await query<{ id: string }>(
 			`INSERT INTO groups (code, name, size, raid_minutes, raids_per_week_min, raids_per_week, timezone, join_hash, leader_hash)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
