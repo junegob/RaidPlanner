@@ -66,7 +66,7 @@
 	.pick[aria-pressed='true'] { background: var(--tint); color: var(--text); font-weight: 600; }
 	.pick[aria-pressed='true'] :global(img) { opacity: 1; filter: none; }
 	.hint { margin: 16px 0 8px; }
-	ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 6px; }
+	ol { display: grid; gap: 6px; max-width: 420px; }
 	li { display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: grab; }
 	li.dragged { opacity: 0.45; }
 	li :global(.icon) { margin-left: -8px; }
