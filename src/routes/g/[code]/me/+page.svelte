@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import JobPicker from '#lib/components/JobPicker.svelte';
 	import NewPassword from '#lib/components/NewPassword.svelte';
 	import TimezoneSelect from '#lib/components/TimezoneSelect.svelte';
@@ -101,8 +102,8 @@
 	</form>
 {/if}
 
-<section class="card">
-	<h2>{data.me ? 'Password and leaving' : 'Leaving'}</h2>
+<details class="card last" open={!!form?.passwordProblem}>
+	<summary>{data.me ? 'Password and leaving' : 'Leaving'}</summary>
 	{#if data.me}
 		<form method="POST" action="?/password" class="form" use:enhance>
 			<NewPassword label="New password" name="password" min={6} />
@@ -111,22 +112,21 @@
 		</form>
 	{/if}
 	<div class="actions leave">
-		<form method="POST" action="?/forget" use:enhance><button>Log out of this group</button></form>
+		<form method="POST" action="?/forget" use:enhance><IconButton icon="leave" label="Log out of this group" /></form>
 		{#if data.me}
-			<form method="POST" action="?/remove" use:enhance={({ cancel }) => { if (!confirm('Delete your entry from this group? This cannot be undone.')) cancel(); }}><button class="danger">Delete my entry</button></form>
+			<form method="POST" action="?/remove" use:enhance={({ cancel }) => { if (!confirm('Delete your entry from this group? This cannot be undone.')) cancel(); }}><IconButton class="danger" icon="bin" label="Delete my entry" /></form>
 		{/if}
 	</div>
-</section>
+</details>
 
 <style>
-	h1 { margin-bottom: 16px; }
+	h1 { margin-bottom: 18px; }
 	.notice { margin-bottom: 14px; }
 	details { margin-bottom: 14px; }
 	summary { font-weight: 600; }
 	details form { max-width: 420px; margin-top: 14px; }
-	.part { display: grid; gap: 12px; }
+	.part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 	.part select { width: auto; }
-	section { margin-top: 32px; }
-	section h2 { margin-bottom: 12px; }
-	section .form { max-width: 420px; margin-bottom: 16px; }
+	.last { margin-top: 18px; }
+	.last .actions { margin-top: 16px; }
 </style>

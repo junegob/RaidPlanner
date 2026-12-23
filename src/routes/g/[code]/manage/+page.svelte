@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import CopyLink from '#lib/components/CopyLink.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import JobIcon from '#lib/components/JobIcon.svelte';
 	import NewPassword from '#lib/components/NewPassword.svelte';
 	import PartySize from '#lib/components/PartySize.svelte';
@@ -39,6 +40,9 @@
 			await update({ reset: false });
 		};
 	};
+
+	const sections = { players: 'Players', joining: 'Joining', page: 'Group page', raids: 'Raids', leader: 'Leader password', end: 'Pause or delete' };
+	let section = $state<keyof typeof sections>('players');
 </script>
 
 <svelte:head><title>Manage {data.name} – Raid Planner</title><meta name="robots" content="noindex" /></svelte:head>
@@ -63,28 +67,31 @@
 		<div><button class="primary">Log in</button></div>
 	</form>
 {:else}
-<div class="columns">
-	<section class="card wide">
+<div class="split">
+	<div class="sections" role="group" aria-label="Settings">
+		{#each Object.entries(sections) as [id, name] (id)}<button aria-pressed={section === id} onclick={() => (section = id as keyof typeof sections)}>{name}</button>{/each}
+	</div>
+	<div class="panel">
+	<section class="card" hidden={section !== 'players'}>
 		<h2>Players</h2>
 		{#if l.players.length}
 			<ul>
 				{#each l.players as p (p.id)}
 					<li>
 						<h3>{p.name}<span class="icons">{#each p.jobs as j (j)}<JobIcon job={j} size={22} label />{/each}</span></h3>
-						<form method="POST" action="?/player" class="actions" use:enhance={save}>
+						<form method="POST" action="?/player" class="actions" onchange={(e) => e.currentTarget.requestSubmit()} use:enhance={save}>
 							<input type="hidden" name="id" value={p.id} />
-							<label class="inline">Job
+							<label class="inline"><span class="visually-hidden">Job of {p.name}</span>
 								<select name="locked" value={p.lockedJob ?? ''}>
 									<option value="">Planner decides</option>
 									{#each [...new Set([...p.jobs, ...(p.lockedJob ? [p.lockedJob] : [])])] as j (j)}<option value={j}>Always {jobName(j)}</option>{/each}
 								</select>
 							</label>
-							<label class="check"><input type="checkbox" name="always" checked={p.alwaysIn} /> Always in the party when free</label>
-							<button>Save</button>
+							<label class="check"><input type="checkbox" name="always" checked={p.alwaysIn} /> Always in</label>
 						</form>
 						<div class="actions">
-							<form method="POST" action="?/reset" use:enhance={ask(`Reset the password of ${p.name}?`)}><input type="hidden" name="id" value={p.id} /><button>Reset password</button></form>
-							<form method="POST" action="?/removePlayer" use:enhance={ask(`Remove ${p.name} from the group? Their jobs and times are deleted.`)}><input type="hidden" name="id" value={p.id} /><button>Remove player</button></form>
+							<form method="POST" action="?/reset" use:enhance={ask(`Reset the password of ${p.name}?`)}><input type="hidden" name="id" value={p.id} /><IconButton class="quiet" icon="key" label="Reset password" /></form>
+							<form method="POST" action="?/removePlayer" use:enhance={ask(`Remove ${p.name} from the group? Their jobs and times are deleted.`)}><input type="hidden" name="id" value={p.id} /><IconButton class="quiet danger" icon="bin" label="Remove player" /></form>
 						</div>
 						{@render message(p.id)}
 					</li>
@@ -94,7 +101,7 @@
 		{@render message('players')}
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'page'}>
 		<h2>Group page</h2>
 		<form method="POST" action="?/page" enctype="multipart/form-data" class="form" use:enhance={() => async ({ update, result, formElement }) => {
 			await update({ reset: false });
@@ -114,7 +121,7 @@
 		</form>
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'raids'}>
 		<h2>Raid settings</h2>
 		<form method="POST" action="?/settings" class="form" use:enhance={save}>
 			<PartySize bind:value={size} />
@@ -129,7 +136,7 @@
 		</form>
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'end'}>
 		<h2>{l.group.active ? 'Pause the group' : 'Bring the group back'}</h2>
 		<p class="hint">Inactive groups keep their data, but suggest no raids and never count as a conflict. Groups that nobody opens for six months are deleted either way.</p>
 		<form method="POST" action="?/active" use:enhance={save}>
@@ -139,7 +146,7 @@
 		</form>
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'joining'}>
 		<h2>Joining</h2>
 		<h3>Invite links</h3>
 		<p class="hint">Each link lets one person in, without the join password, and expires after {l.inviteDays} days.</p>
@@ -156,7 +163,7 @@
 		{@render message('invites')}
 		{#if l.openInvites}
 			<form method="POST" action="?/cancelInvites" class="actions unused" use:enhance={cancelLinks}>
-				<span>{l.openInvites} unused {l.openInvites === 1 ? 'link' : 'links'}</span><button>Cancel all unused links</button>
+				<span>{l.openInvites} unused {l.openInvites === 1 ? 'link' : 'links'}</span><IconButton class="quiet danger" icon="bin" label="Cancel all unused links" />
 			</form>
 		{/if}
 
@@ -166,14 +173,14 @@
 			<NewPassword label="New join password" name="password" min={6} shown />
 			<div class="actions">
 				<button>{l.group.has_password ? 'Change join password' : 'Set join password'}</button>
-				{#if l.group.has_password}<button form="remove-join">Remove join password</button>{/if}
+				{#if l.group.has_password}<IconButton class="danger" form="remove-join" icon="bin" label="Remove join password" />{/if}
 			</div>
 		</form>
 		<form id="remove-join" method="POST" action="?/removeJoinPassword" use:enhance={ask('Remove the join password? New people will need an invite link, and everyone except leaders is logged out.')}></form>
 		{@render message('joinPassword')}
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'leader'}>
 		<h2>Leader password</h2>
 		<form method="POST" action="?/leaderPassword" class="form" use:enhance>
 			<NewPassword label="New leader password" name="password" min={8} hint="Other leaders have to log in again." />
@@ -182,30 +189,36 @@
 		</form>
 	</section>
 
-	<section class="card">
+	<section class="card" hidden={section !== 'end'}>
 		<h2>Delete the group</h2>
 		<form method="POST" action="?/delete" class="form" use:enhance>
 			<label><b>Type <em>{l.group.name}</em> to confirm</b> <span>This deletes all players, raids and images. It cannot be undone.</span><input name="confirm" autocomplete="off" required /></label>
 			{@render message('delete')}
-			<div><button class="danger">Delete group</button></div>
+			<div><IconButton class="danger" icon="bin" label="Delete group" /></div>
 		</form>
 	</section>
+	</div>
 </div>
 {/if}
 
 <style>
-	h1 { margin-bottom: 16px; }
+	h1 { margin-bottom: 18px; }
 	h2 { margin-bottom: 14px; }
 	.login { max-width: 420px; }
 	.message:empty, .message:not(:has(p)) { display: none; }
-	.columns { columns: 2; column-gap: 16px; }
-	.columns > .card { break-inside: avoid; margin-bottom: 16px; }
-	.wide { column-span: all; }
-	li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+	.split { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+	.sections { display: grid; gap: 2px; }
+	.sections button { justify-content: start; background: none; color: var(--muted); }
+	.sections button:hover { background: var(--raised); border-color: transparent; color: var(--text); }
+	.sections button[aria-pressed='true'] { background: var(--tint); color: var(--text); }
+	.panel { display: grid; gap: 14px; max-width: 760px; }
+	li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 	li:last-child { padding-bottom: 0; }
-	li h3 { flex: 1 1 200px; }
+	li h3 { flex: 1 1 180px; }
 	li select { width: 180px; }
 	li .message { flex-basis: 100%; }
+	li .actions { gap: 4px 14px; }
+	li div.actions { gap: 0; }
 	h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 	.icons { display: flex; flex-wrap: wrap; gap: 4px; }
 	.hint { margin-bottom: 12px; }
@@ -216,7 +229,15 @@
 	.links .hint { margin: 0; }
 	.unused { margin-top: 12px; color: var(--muted); font-size: 14px; }
 	.check { margin-top: 6px; }
-	li .check { margin: 0 6px; }
+	li .check { margin: 0; }
 	code { font-weight: 700; user-select: all; }
-	@media (max-width: 860px) { .columns { columns: 1; } li h3 { flex-basis: 100%; } }
+	@media (max-width: 900px) {
+		.split { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+		.sections { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+	}
+	@media (max-width: 640px) {
+		li h3 { flex: 1; }
+		li > form { order: 1; flex-basis: 100%; }
+		li .message { order: 2; }
+	}
 </style>

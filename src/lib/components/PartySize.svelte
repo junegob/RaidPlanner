@@ -16,8 +16,7 @@
 <style>
 	fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; border: 0; }
 	legend { margin-bottom: 4px; font-size: 14px; font-weight: 600; }
-	label { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
-	label:hover { border-color: var(--edge); }
+	label { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }
 	label:has(:checked) { border-color: var(--accent); background: var(--tint); }
 	strong { display: block; color: var(--text); font-size: 15px; }
 </style>

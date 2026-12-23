@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IconButton from './IconButton.svelte';
 	import JobIcon from './JobIcon.svelte';
 	import { JOBS, ROLES, jobName } from '#lib/jobs.ts';
 
@@ -45,9 +46,9 @@
 				<span class="rank">{i + 1}</span>
 				<JobIcon job={id} size={28} />
 				<span class="name">{jobName(id)}</span>
-				<button type="button" class="quiet" disabled={i === 0} aria-label="Move {jobName(id)} up" onclick={() => place(id, i - 1)}>↑</button>
-				<button type="button" class="quiet" disabled={i === jobs.length - 1} aria-label="Move {jobName(id)} down" onclick={() => place(id, i + 1)}>↓</button>
-				<button type="button" class="quiet" aria-label="Remove {jobName(id)}" onclick={() => toggle(id)}>×</button>
+				<IconButton type="button" class="quiet" icon="up" disabled={i === 0} label="Move {jobName(id)} up" onclick={() => place(id, i - 1)} />
+				<IconButton type="button" class="quiet" icon="down" disabled={i === jobs.length - 1} label="Move {jobName(id)} down" onclick={() => place(id, i + 1)} />
+				<IconButton type="button" class="quiet" icon="cross" label="Remove {jobName(id)}" onclick={() => toggle(id)} />
 			</li>
 		{/each}
 	</ol>
@@ -60,18 +61,18 @@
 	.roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 	fieldset { border: 0; display: grid; align-content: start; gap: 3px; min-width: 0; }
 	legend { margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--muted); }
-	.pick { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; background: none; color: var(--muted); text-align: left; white-space: normal; }
+	.pick { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; background: none; color: var(--muted); font-weight: 400; justify-content: start; text-align: left; white-space: normal; }
 	.pick :global(img) { opacity: 0.45; filter: grayscale(1); }
-	.pick[aria-pressed='true'] { background: var(--raised); color: var(--text); font-weight: 600; }
+	.pick[aria-pressed='true'] { background: var(--tint); color: var(--text); font-weight: 600; }
 	.pick[aria-pressed='true'] :global(img) { opacity: 1; filter: none; }
 	.hint { margin: 16px 0 8px; }
-	ol { display: grid; gap: 6px; max-width: 440px; }
-	li { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; cursor: grab; }
-	li:first-child { border-color: var(--accent); }
+	ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 6px; }
+	li { display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: grab; }
 	li.dragged { opacity: 0.45; }
+	li :global(.icon) { margin-left: -8px; }
+	@media (pointer: fine) { li :global(.icon) { width: 32px; margin-left: -4px; } }
 	.rank { min-width: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.name { flex: 1; font-weight: 600; }
-	.quiet { min-width: 36px; padding: 6px 8px; background: none; color: var(--muted); }
 	@media (max-width: 1000px) { .roles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 	@media (max-width: 640px) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 8px; } }
 </style>

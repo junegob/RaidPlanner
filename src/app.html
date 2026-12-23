@@ -5,9 +5,10 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
 		<script nonce="%sveltekit.nonce%">
-			// Before anything is drawn, so the page never flashes in the wrong colours.
+			// Before anything is drawn, so nothing flashes or jumps.
 			try {
 				var theme = localStorage.getItem('raid-planner:theme');
+				if (localStorage.getItem('raid-planner:menu') === 'small') document.documentElement.dataset.menu = 'small';
 				if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 			} catch (e) {}
 		</script>

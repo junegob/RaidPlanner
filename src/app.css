@@ -1,82 +1,20 @@
-/* Same family as Relic Tracker and Greed Sheet. Font: Marcellus, SIL Open Font License 1.1, see static/OFL.txt. */
-@font-face { font-family: Marcellus; src: url('./lib/marcellus.woff2') format('woff2'); font-display: swap; }
-
-:root {
-	color-scheme: light dark;
-	--bg: light-dark(#f3f2f5, #121116);
-	--panel: light-dark(#ffffff, #1b1a21);
-	--raised: light-dark(#ebe9ef, #292731);
-	--line: light-dark(#e2dfe8, #2c2a34);
-	--edge: light-dark(#bdb8c8, #4b4758);
-	--text: light-dark(#1f1c27, #ece9f1);
-	--muted: light-dark(#625d6f, #a09aae);
-	--accent: light-dark(#6b43b8, #b391e6);
-	--on-accent: light-dark(#ffffff, #1a1326);
-	--tint: light-dark(#efe8fb, #2c2440);
-	--warn: light-dark(#94500a, #f0b566);
-	--bad: light-dark(#ad3030, #f08a80);
-}
-:root[data-theme='light'] { color-scheme: light; }
-:root[data-theme='dark'] { color-scheme: dark; }
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-[hidden] { display: none !important; }
-body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, 'Segoe UI', 'Noto Sans', sans-serif; }
-#app { display: flex; flex-direction: column; width: 100%; max-width: 1240px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 0 24px; }
-ul, ol { list-style: none; }
-img { display: block; flex: none; }
-p, h1, h2, h3 { overflow-wrap: anywhere; }
-h1, h2 { font-family: Marcellus, Georgia, serif; font-weight: 400; line-height: 1.15; }
-h1 { font-size: 34px; }
-h2 { font-size: 23px; }
-h3 { font-size: 15px; font-weight: 600; }
-a { color: var(--accent); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-summary { cursor: pointer; }
-.hint { color: var(--muted); font-size: 14px; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-button, .button, input, select, textarea { font: inherit; color: inherit; }
-button, .button { display: inline-block; padding: 8px 14px; background: var(--raised); border: 1px solid transparent; border-radius: 8px; cursor: pointer; text-align: center; text-decoration: none; white-space: nowrap; }
-button:hover:not(:disabled), .button:hover { border-color: var(--edge); }
-button:disabled { opacity: 0.45; cursor: default; }
-/* For buttons on the page itself, where the usual grey hardly shows. */
-.outlined { background: var(--panel); border-color: var(--edge); font-weight: 600; }
-.outlined:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.primary:hover:not(:disabled) { border-color: transparent; filter: brightness(1.08); }
-.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
-
-input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea { width: 100%; min-width: 0; min-height: 40px; padding: 7px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-input[type='file'] { padding: 6px; }
+/* Only what Raid Planner adds to June's formal style, which is in lib/formal and stays unedited. */
+input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea { width: 100%; }
+input[type='file'] { padding: 5px; }
 input::file-selector-button { font: inherit; padding: 3px 10px; margin-right: 10px; color: var(--text); background: var(--raised); border: 0; border-radius: 6px; }
-input[type='checkbox'], input[type='radio'] { flex: none; width: 17px; height: 17px; accent-color: var(--accent); }
-option { background: var(--panel); color: var(--text); }
+
 label { display: grid; align-content: start; gap: 4px; font-weight: 600; font-size: 14px; }
-label > input, label > select, label > textarea { font-weight: 400; font-size: 15px; }
+label > input, label > select, label > textarea { font-weight: 400; }
 label > span { font-weight: 400; color: var(--muted); font-size: 13px; }
-.check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
 .inline { display: flex; align-items: center; gap: 8px; }
 .inline select { width: auto; }
 
-.card { padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
-.form { display: grid; gap: 16px; }
-.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: end; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* An empty message area should not leave a gap. It stays in the page so screen readers announce it. */
-.form > [aria-live]:not(:has(*)) { margin-bottom: -16px; }
-.notice { padding: 11px 14px; background: var(--raised); border: 1px solid transparent; border-radius: 10px; }
-.notice.error { border-color: var(--bad); }
-.notice.warn { border-color: var(--warn); }
-.narrow { width: 100%; max-width: 560px; margin-inline: auto; }
-.back { display: inline-block; margin-bottom: 8px; color: var(--muted); text-decoration: none; font-size: 14px; }
+.form > [aria-live]:not(:has(*)) { position: absolute; }
+.narrow { width: 100%; max-width: 560px; }
+.back { display: inline-block; margin-bottom: 6px; color: var(--muted); text-decoration: none; font-size: 14px; }
 .back:hover { color: var(--text); }
-.chip { padding: 2px 9px; border-radius: 99px; background: var(--raised); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.chip.on { background: var(--accent); color: var(--on-accent); }
-.empty { padding: 32px 20px; text-align: center; color: var(--muted); border: 1px dashed var(--edge); border-radius: 14px; }
-
-@media (max-width: 640px) {
-	#app { padding: 0 14px; }
-	h1 { font-size: 28px; }
-	.card { padding: 14px; }
-}

@@ -67,7 +67,7 @@
 {/snippet}
 
 <style>
-	.narrow { max-width: 440px; padding-top: 32px; }
+	.narrow { max-width: 440px; }
 	.others { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-	.others button { padding: 4px 0; background: none; border: 0; color: var(--accent); font-size: 14px; text-decoration: underline; }
+	.others button { min-height: 32px; padding: 4px 0; font-weight: 400; background: none; border: 0; color: var(--accent); font-size: 14px; text-decoration: underline; }
 </style>

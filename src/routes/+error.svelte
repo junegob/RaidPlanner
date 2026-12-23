@@ -10,5 +10,5 @@
 </div>
 
 <style>
-	.narrow { display: grid; gap: 10px; margin-top: 32px; }
+	.narrow { display: grid; gap: 10px; }
 </style>

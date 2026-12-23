@@ -52,6 +52,7 @@ async function join(browser: Browser, url: string, name: string, jobs: string[],
 	await addMe(page, name, jobs, days);
 	return page;
 }
+const show = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const noSideScroll = async (page: Page) =>
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
@@ -80,7 +81,7 @@ test('a light party goes from nothing to a confirmed raid', async ({ page, brows
 	// A player who changes their times shows up as a problem in the schedule.
 	await caster.getByRole('link', { name: 'My jobs and times here' }).click();
 	await caster.getByRole('button', { name: 'Tuesday', exact: true }).click();
-	await caster.getByRole('button', { name: 'Remove', exact: true }).click();
+	await caster.getByRole('button', { name: 'Remove time' }).click();
 	await caster.getByRole('button', { name: 'Tuesday', exact: true }).click();
 	await freeOn(caster, ['Friday']);
 	await caster.getByRole('button', { name: 'Save' }).click();
@@ -105,6 +106,7 @@ test('passwords protect the group', async ({ page, browser }) => {
 	await expect(visitor.getByText('That password is not right.')).toBeVisible();
 	await visitor.getByLabel('Password').fill('join-us');
 	await visitor.getByRole('button', { name: 'Enter group' }).click();
+	await visitor.getByRole('button', { name: /^Players/ }).click();
 	await expect(visitor.getByText('Keeper')).toBeVisible();
 
 	// A member cannot use leader actions, even without the page.
@@ -141,6 +143,7 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await expect(page.getByText('Link copied')).toBeHidden();
 	await page.getByRole('link', { name: 'Manage group' }).click();
 	const picture = await sharp({ create: { width: 1600, height: 700, channels: 3, background: '#7755aa' } }).jpeg().withExif({ IFD0: { Copyright: 'secret-place' } }).toBuffer();
+	await show(page, 'Group page');
 	await page.getByLabel('Short description').fill('We wipe,\nbut with style.');
 	await page.getByLabel('FFLogs link').fill('https://evil.example/guild');
 	await page.getByRole('button', { name: 'Save group page' }).click();
@@ -157,23 +160,26 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	expect(image.headers()['content-type']).toBe('image/webp');
 	expect((await image.body()).includes('secret-place')).toBe(false);
 
+	await show(page, 'Players');
 	await page.locator('select[name=locked]').selectOption('BRD');
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Player saved.')).toBeVisible();
 	await noSideScroll(page);
 	await page.screenshot({ path: `test-results/manage-${info.project.name}.png`, fullPage: true });
 
+	await show(page, 'Raids');
 	await page.locator('select[name=perWeekMax]').selectOption('2');
 	await page.getByRole('button', { name: 'Save raid settings' }).click();
 	await expect(page.getByText('Raid settings saved.')).toBeVisible();
 	await expect(page.locator('select[name=perWeekMax]')).toHaveValue('2');
 
 	page.on('dialog', (d) => d.accept());
+	await show(page, 'Players');
 	await page.getByRole('button', { name: 'Reset password' }).click();
 	const code = await page.locator('code').innerText();
 	await page.goto(url);
 	await expect(page.locator('.picture')).toBeVisible();
 	await expect(page.getByText('1–2× 3 hours a week')).toBeVisible();
+	await page.getByRole('button', { name: /^Players/ }).click();
 	await expect(page.getByText('job locked')).toBeVisible();
 	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
 	await page.getByText('Already added yourself? Log in').click();
@@ -185,11 +191,13 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await expect(page.getByText('4 hours a week')).toBeVisible();
 
 	await page.goto(`${url}/manage`);
+	await show(page, 'Pause or delete');
 	await page.getByRole('button', { name: 'Make inactive' }).click();
 	await expect(page.getByText('The group is now inactive.')).toBeVisible();
 	await page.goto('/raid-planner');
 	await expect(page.getByRole('heading', { name: 'Inactive' })).toBeVisible();
 	await page.goto(`${url}/manage`);
+	await show(page, 'Pause or delete');
 	// A wrong name says so where the leader is looking; capitals and extra spaces are fine.
 	await page.getByLabel('Type Dress Up to confirm').fill('Dress');
 	await page.getByRole('button', { name: 'Delete group' }).click();
@@ -232,6 +240,7 @@ test('default jobs, copied times and conflicts across two groups', async ({ page
 	}
 	await expect(page.getByText('You have two raids at the same time')).toBeVisible();
 	await page.goto(`${urls[0]}/manage`);
+	await show(page, 'Pause or delete');
 	await page.getByRole('button', { name: 'Make inactive' }).click();
 	await expect(page.getByText('The group is now inactive.')).toBeVisible();
 	await page.goto('/raid-planner');
@@ -271,10 +280,13 @@ test('a group without a join password is entered with single-use links', async (
 	await page.goto('/raid-planner/new');
 	await page.getByLabel('Group name').fill('Invite Only');
 	const leader = page.getByRole('textbox', { name: 'Leader password' });
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 	await page.getByRole('button', { name: 'Suggest a password' }).last().click();
 	await expect(leader).toHaveValue(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
 	await expect(leader).toHaveAttribute('type', 'text');
 	const leaderPassword = await leader.inputValue();
+	await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(leaderPassword);
 	await page.getByRole('button', { name: 'Suggest a password' }).last().click();
 	await expect(leader).not.toHaveValue(leaderPassword);
 	await leader.fill(leaderPassword);
@@ -287,6 +299,7 @@ test('a group without a join password is entered with single-use links', async (
 	await expect(page.getByRole('heading', { level: 1, name: 'Invite Only' })).toBeVisible();
 	const url = page.url();
 	await page.getByRole('link', { name: 'Manage group' }).click();
+	await show(page, 'Joining');
 	await page.getByLabel('How many').selectOption('2');
 	await page.getByRole('button', { name: 'Create invite links' }).click();
 	const first = await page.getByLabel('Invite link 1', { exact: true }).inputValue();
@@ -315,6 +328,7 @@ test('a group without a join password is entered with single-use links', async (
 	await guest.goto(second);
 	await expect(guest.getByRole('link', { name: 'My jobs and times here' })).toBeVisible();
 	await page.reload();
+	await show(page, 'Joining');
 	await expect(page.getByText('1 unused link')).toBeVisible();
 
 	// Players come back with their own password; unknown names get the same answer.
@@ -359,4 +373,26 @@ test('a group without a join password is entered with single-use links', async (
 	await third.reload();
 	await expect(third.getByText('You need an invite link')).toBeVisible();
 	for (const p of [guest, late, other, third]) await p.context().close();
+});
+
+test('the side menu lists groups, collapses and is remembered', async ({ page, isMobile }) => {
+	await createGroup(page, 'Menu Mates');
+	const link = page.getByRole('navigation').getByRole('link', { name: 'Menu Mates' });
+	if (isMobile) {
+		await expect(link).toBeHidden();
+		await page.getByRole('button', { name: 'Open menu' }).click();
+		await page.getByRole('link', { name: 'My jobs', exact: true }).click();
+		await expect(page.getByRole('heading', { level: 1, name: 'My jobs' })).toBeVisible();
+		await expect(link).toBeHidden();
+	} else {
+		const width = async () => (await page.locator('header').first().boundingBox())!.width;
+		expect(await width()).toBeGreaterThan(200);
+		await page.getByRole('button', { name: 'Collapse menu' }).click();
+		expect(await width()).toBeLessThan(80);
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Expand menu' })).toBeVisible();
+		expect(await width()).toBeLessThan(80);
+		await link.click();
+		await expect(page.getByRole('heading', { level: 1, name: 'Menu Mates' })).toBeVisible();
+	}
 });
