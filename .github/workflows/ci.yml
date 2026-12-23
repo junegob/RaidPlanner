@@ -12,6 +12,13 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine # the same major version as the cluster
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -25,6 +32,8 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium-headless-shell
       - run: pnpm test:e2e
+        env:
+          E2E_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
 
   image:
     needs: test

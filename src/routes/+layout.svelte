@@ -15,7 +15,8 @@
 <footer>
 	<a href="/privacy.html" data-sveltekit-reload>Privacy</a>
 	<a href="/" data-sveltekit-reload>junegob.eu</a>
-	<span>FINAL FANTASY XIV © SQUARE ENIX. This is a fan project.</span>
+	<a href="https://github.com/junegob/RaidPlanner">Source code</a>
+	<span>Unofficial fan project, not affiliated with SQUARE ENIX. FINAL FANTASY XIV © SQUARE ENIX.</span>
 </footer>
 
 <style>

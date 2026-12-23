@@ -23,7 +23,7 @@ Needs Node 22.17 or later and pnpm. The database for development runs inside Nod
 ```bash
 pnpm install
 node scripts/dev-db.js 54329 .data      # keep this running
-export DATABASE_URL=postgres://postgres@127.0.0.1:54329/postgres
+export DATABASE_URL=postgres://postgres@127.0.0.1:54329/postgres DB_POOL_MAX=1
 node scripts/migrate.js
 pnpm dev                                # http://localhost:5173/raid-planner
 ```
@@ -34,6 +34,8 @@ pnpm test
 pnpm exec playwright install chromium-headless-shell
 pnpm build && pnpm test:e2e
 ```
+
+CI runs the browser tests against a real Postgres 17.
 
 ## Settings
 
@@ -61,4 +63,8 @@ node scripts/admin.js delete-images <code>
 node scripts/admin.js delete-group <code>
 ```
 
-The font is Bricolage Grotesque, under the SIL Open Font License 1.1.
+## License
+
+The code is licensed under [AGPL-3.0](LICENSE). This does not cover the game's names, which are © SQUARE ENIX and used here non-commercially. The font is Bricolage Grotesque, licensed under the [SIL Open Font License](static/OFL.txt).
+
+This is an unofficial fan project, not affiliated with or endorsed by Square Enix.
