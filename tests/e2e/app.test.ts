@@ -1,0 +1,250 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import sharp from 'sharp';
+
+const problems: string[] = [];
+function watch(page: Page) {
+	page.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && problems.push(m.text()));
+	page.on('pageerror', (e) => problems.push(String(e)));
+	return page;
+}
+test.beforeEach(async ({ page }, info) => {
+	problems.length = 0;
+	await page.context().setExtraHTTPHeaders({ 'x-test-address': info.testId });
+	watch(page);
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+async function createGroup(page: Page, name: string, size: '4' | '8' = '4') {
+	await page.goto('/raid-planner/new');
+	await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Rome');
+	await page.getByLabel('Group name').fill(name);
+	await page.locator('select[name=size]').selectOption(size);
+	await page.getByLabel('Raids per week').selectOption('1');
+	await page.getByLabel('Join password').fill('join-us');
+	await page.getByLabel('Leader password').fill('leader-secret');
+	await page.getByRole('button', { name: 'Create group' }).click();
+	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+	return page.url();
+}
+async function freeOn(page: Page, days: string[], from = '19:00', to = '23:00') {
+	for (const day of days) await page.getByRole('button', { name: day, exact: true }).click();
+	await page.locator('.quick select').first().selectOption(from);
+	await page.locator('.quick select').last().selectOption(to);
+	await page.getByRole('button', { name: 'Add time' }).click();
+}
+async function addMe(page: Page, name: string, jobs: string[], days = ['Tuesday']) {
+	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
+	await page.getByLabel('Character name').fill(name);
+	await page.getByLabel('Choose a password').fill('my-password');
+	for (const job of jobs) await page.getByRole('button', { name: job, exact: true }).click();
+	await freeOn(page, days);
+	await page.getByRole('button', { name: 'Join as a player' }).click();
+	await expect(page.getByRole('link', { name: 'My jobs and times here' })).toBeVisible();
+}
+async function join(browser: Browser, url: string, name: string, jobs: string[], days?: string[]) {
+	const page = watch(await (await browser.newContext({ timezoneId: 'Europe/Rome' })).newPage());
+	await page.goto(url);
+	await page.getByLabel('Password').fill('join-us');
+	await page.getByRole('button', { name: 'Enter group' }).click();
+	await addMe(page, name, jobs, days);
+	return page;
+}
+const noSideScroll = async (page: Page) =>
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+test('a light party goes from nothing to a confirmed raid', async ({ page, browser }, info) => {
+	const url = await createGroup(page, 'Four Lights');
+	await addMe(page, 'Tank Tia', ['Paladin']);
+	await expect(page.getByText('1 of 4 players have joined')).toBeVisible();
+	const others = await Promise.all([
+		join(browser, url, 'Healer Hal', ['White Mage', 'Paladin']),
+		join(browser, url, 'Melee Mo', ['Samurai'])
+	]);
+	await page.reload();
+	await expect(page.getByText('missing 1 DPS')).toBeVisible();
+	const caster = await join(browser, url, 'Caster Cy', ['Red Mage']);
+
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Tuesday 19:00' })).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/group-${info.project.name}.png`, fullPage: true });
+	await expect(caster.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+	await page.locator('.inline select').selectOption('20:00');
+	await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Raid schedule' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Tuesday 20:00' })).toBeVisible();
+
+	// A player who changes their times shows up as a problem in the schedule.
+	await caster.getByRole('link', { name: 'My jobs and times here' }).click();
+	await caster.getByRole('button', { name: 'Tuesday', exact: true }).click();
+	await caster.getByRole('button', { name: 'Remove', exact: true }).click();
+	await caster.getByRole('button', { name: 'Tuesday', exact: true }).click();
+	await freeOn(caster, ['Friday']);
+	await caster.getByRole('button', { name: 'Save' }).click();
+	await expect(caster.getByText('This lineup no longer works')).toBeVisible();
+	await expect(caster.getByText('not free')).toBeVisible();
+	for (const p of [...others, caster]) await p.context().close();
+});
+
+test('passwords protect the group', async ({ page, browser }) => {
+	const url = await createGroup(page, 'Private Party');
+	await addMe(page, 'Keeper', ['Warrior']);
+	const visitor = watch(await (await browser.newContext()).newPage());
+	await visitor.goto(url);
+	await expect(visitor).toHaveURL(/\/join$/);
+	await expect(visitor.getByRole('heading', { name: 'Private Party' })).toBeVisible();
+	expect(await visitor.content()).not.toContain('Keeper');
+	for (const path of ['/me', '/manage', '/image/logo']) {
+		expect((await visitor.request.get(url + path, { maxRedirects: 0 })).status()).toBe(303);
+	}
+	await visitor.getByLabel('Password').fill('wrong-one');
+	await visitor.getByRole('button', { name: 'Enter group' }).click();
+	await expect(visitor.getByText('That password is not right.')).toBeVisible();
+	await visitor.getByLabel('Password').fill('join-us');
+	await visitor.getByRole('button', { name: 'Enter group' }).click();
+	await expect(visitor.getByText('Keeper')).toBeVisible();
+
+	// A member cannot use leader actions, even without the page.
+	const origin = new URL(url).origin;
+	for (const action of ['manage?/delete', 'manage?/removePlayer', '?/confirm']) {
+		const res = await visitor.request.post(action.startsWith('?') ? url + action : `${url}/${action}`, { form: { confirm: 'Private Party' }, headers: { origin } });
+		expect(res.status()).toBe(403);
+	}
+	expect((await visitor.request.post(`${url}?/confirm`, { form: { a: '1' }, headers: { origin: 'https://evil.example' } })).status()).toBe(403);
+
+	// The leader password works on the leader page, and guesses are limited.
+	await visitor.getByRole('link', { name: 'Leader login' }).click();
+	const guess = async (password: string) => {
+		await visitor.getByLabel('Leader password').fill(password);
+		const done = visitor.waitForResponse((r) => r.request().method() === 'POST');
+		await visitor.getByRole('button', { name: 'Log in' }).click();
+		await done;
+	};
+	for (let i = 0; i < 10; i++) await guess(`guess-number-${i}`);
+	await guess('leader-secret');
+	await expect(visitor.getByText('Too many wrong passwords')).toBeVisible();
+	const [cookie] = await visitor.context().cookies();
+	expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/raid-planner' });
+	await visitor.context().close();
+});
+
+test('the leader can dress up, pause and delete the group', async ({ page }, info) => {
+	const url = await createGroup(page, 'Dress Up');
+	await addMe(page, 'Solo Sam', ['Samurai', 'Bard']);
+	await page.getByRole('link', { name: 'Manage group' }).click();
+	const picture = await sharp({ create: { width: 1600, height: 700, channels: 3, background: '#7755aa' } }).jpeg().withExif({ IFD0: { Copyright: 'secret-place' } }).toBuffer();
+	await page.getByLabel('Short description').fill('We wipe,\nbut with style.');
+	await page.getByLabel('FFLogs link').fill('https://evil.example/guild');
+	await page.getByRole('button', { name: 'Save group page' }).click();
+	await expect(page.getByText('must start with https://www.fflogs.com/')).toBeVisible();
+	await page.getByLabel('FFLogs link').fill('https://www.fflogs.com/guild/id/1');
+	await page.getByLabel('Logo').setInputFiles({ name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('<svg onload=alert(1)>') });
+	await page.getByRole('button', { name: 'Save group page' }).click();
+	await expect(page.getByText('That file could not be read')).toBeVisible();
+	await page.getByLabel('Logo').setInputFiles({ name: 'l.jpg', mimeType: 'image/jpeg', buffer: picture });
+	await page.getByLabel('Group picture').setInputFiles({ name: 'p.jpg', mimeType: 'image/jpeg', buffer: picture });
+	await page.getByRole('button', { name: 'Save group page' }).click();
+	await expect(page.getByText('Group page saved.')).toBeVisible();
+	const image = await page.request.get(`${url}/image/picture`);
+	expect(image.headers()['content-type']).toBe('image/webp');
+	expect((await image.body()).includes('secret-place')).toBe(false);
+
+	await page.locator('select[name=locked]').selectOption('BRD');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(page.getByText('Player saved.')).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/manage-${info.project.name}.png`, fullPage: true });
+
+	page.on('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Reset password' }).click();
+	const code = await page.locator('code').innerText();
+	await page.goto(url);
+	await expect(page.locator('.picture')).toBeVisible();
+	await expect(page.getByText('job locked')).toBeVisible();
+	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
+	await page.getByText('Already added yourself? Log in').click();
+	await page.getByLabel('Your name').selectOption('Solo Sam');
+	await page.getByLabel('Your password').fill(code);
+	await page.getByRole('button', { name: 'Log in' }).click();
+	await expect(page.getByLabel('Character name')).toHaveValue('Solo Sam');
+	await expect(page.getByText('locked you to Bard')).toBeVisible();
+	await expect(page.getByText('4 hours a week')).toBeVisible();
+
+	await page.goto(`${url}/manage`);
+	await page.getByRole('button', { name: 'Make inactive' }).click();
+	await expect(page.getByText('The group is now inactive.')).toBeVisible();
+	await page.goto('/raid-planner');
+	await expect(page.getByRole('heading', { name: 'Inactive' })).toBeVisible();
+	await page.goto(`${url}/manage`);
+	await page.getByLabel('Type Dress Up to confirm').fill('Dress Up');
+	await page.getByRole('button', { name: 'Delete group' }).click();
+	await expect(page).toHaveURL(/raid-planner\/?$/);
+	expect((await page.request.get(url)).status()).toBe(404);
+});
+
+test('default jobs, copied times and conflicts across two groups', async ({ page, browser }, info) => {
+	await page.goto('/raid-planner/settings/jobs');
+	await page.getByRole('button', { name: 'Paladin', exact: true }).click();
+	await page.getByRole('button', { name: 'Warrior', exact: true }).click();
+	await page.getByRole('button', { name: 'Move Warrior up' }).click();
+	await expect(page.locator('ol li').first()).toContainText('Warrior');
+
+	const urls: string[] = [];
+	for (const name of ['Conflict One', 'Conflict Two']) {
+		const url = await createGroup(page, name);
+		urls.push(url);
+		await page.getByRole('link', { name: 'Add my jobs and times' }).click();
+		await expect(page.locator('ol li').first()).toContainText('Warrior');
+		await page.getByLabel('Character name').fill('Busy Bee');
+		await page.getByLabel('Choose a password').fill('my-password');
+		if (urls.length === 1) await freeOn(page, ['Tuesday']);
+		else {
+			await page.getByLabel('Group to copy from').selectOption('Conflict One');
+			await page.getByRole('button', { name: 'Copy times' }).click();
+			await expect(page.getByText('4 hours a week')).toBeVisible();
+			await page.screenshot({ path: `test-results/me-${info.project.name}.png`, fullPage: true });
+			await noSideScroll(page);
+		}
+		await page.getByRole('button', { name: 'Join as a player' }).click();
+		await expect(page.getByText('1 of 4 players have joined')).toBeVisible();
+		await Promise.all([['Healer', 'Sage'], ['Melee', 'Ninja'], ['Ranged', 'Dancer']].map(async ([n, j]) => (await join(browser, url, n, [j])).context().close()));
+		await page.reload();
+		await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+		await expect(page.getByRole('heading', { name: 'Raid schedule' })).toBeVisible();
+	}
+	await expect(page.getByText('You have two raids at the same time')).toBeVisible();
+	await page.goto(`${urls[0]}/manage`);
+	await page.getByRole('button', { name: 'Make inactive' }).click();
+	await expect(page.getByText('The group is now inactive.')).toBeVisible();
+	await page.goto('/raid-planner');
+	await expect(page.getByText('You have two raids at the same time')).toHaveCount(0);
+
+	await page.goto('/raid-planner/settings/jobs');
+	await page.getByRole('button', { name: 'Remove Paladin' }).click();
+	await page.getByLabel('Conflict One').check();
+	await page.getByRole('button', { name: 'Use these jobs there too' }).click();
+	await expect(page.getByText('Updated 1 group.')).toBeVisible();
+	await expect(page.getByLabel('Conflict One')).toHaveCount(0);
+	await expect(page.getByLabel('Conflict Two')).toHaveCount(1);
+});
+
+test('times can be painted with the mouse and toggled with the keyboard', async ({ page, isMobile }) => {
+	await createGroup(page, 'Grid');
+	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
+	const cell = (name: string) => page.getByRole('checkbox', { name, exact: true });
+	if (isMobile) await cell('Monday 19:00').tap();
+	else {
+		await cell('Monday 19:00').hover();
+		await page.mouse.down();
+		await cell('Monday 20:30').hover({ force: true });
+		await cell('Monday 20:00').hover({ force: true });
+		await page.mouse.up();
+		await expect(cell('Monday 20:30')).toBeChecked();
+	}
+	await expect(cell('Monday 19:00')).toBeChecked();
+	await cell('Tuesday 19:00').focus();
+	await page.keyboard.press('Space');
+	await expect(cell('Tuesday 19:00')).toBeChecked();
+	await page.keyboard.press('ArrowDown');
+	await expect(cell('Tuesday 19:30')).toBeFocused();
+});

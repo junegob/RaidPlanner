@@ -1,0 +1,64 @@
+# Raid Planner
+
+Finds raid times and a party for a FINAL FANTASY XIV group. Everyone enters the jobs they can play, favourite first, and when they are free every week. The planner suggests raid nights and who plays what, for groups of 4 or 8.
+
+It runs at `junegob.eu/raid-planner`. There are no accounts: a group has a join password and a leader password, and each player sets their own.
+
+## How a party is picked
+
+Each rule outweighs everything below it.
+
+1. The right number of tanks and healers. This never changes.
+2. Players the leader marked as always in.
+3. For 8 players: 2 melee, 1 physical ranged, 1 caster. For 4: two different kinds of DPS. If a time only works with another split, it is offered but marked.
+4. No duplicate jobs.
+5. Everyone's favourite jobs, with bench time shared between raids.
+
+The code is in `src/lib/planner.ts`. To add a job, add one line to `src/lib/jobs.ts`.
+
+## Development
+
+Needs Node 22.17 or later and pnpm. The database for development runs inside Node, so Postgres is not needed.
+
+```bash
+pnpm install
+node scripts/dev-db.js 54329 .data      # keep this running
+export DATABASE_URL=postgres://postgres@127.0.0.1:54329/postgres
+node scripts/migrate.js
+pnpm dev                                # http://localhost:5173/raid-planner
+```
+
+```bash
+pnpm check
+pnpm test
+pnpm exec playwright install chromium-headless-shell
+pnpm build && pnpm test:e2e
+```
+
+## Settings
+
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection. The app needs no right to change tables. |
+| `ORIGIN` | Public address, for example `https://junegob.eu` |
+| `BODY_SIZE_LIMIT` | `11M`, so that a logo and a picture fit in one upload |
+| `ADDRESS_HEADER` | Header with the visitor's address, used only in memory to limit password guesses |
+| `DB_POOL_MAX` | Database connections, 5 by default |
+
+Run one copy only: limits on password guesses are counted in memory.
+
+## Release
+
+Push a tag such as `v0.1.0`. CI tests it and publishes `ghcr.io/junegob/raid-planner:v0.1.0`. Then set that version in `apps/raid-planner` in the `k8s-gitops` repository.
+
+## Moderation
+
+Inside the app's pod:
+
+```bash
+node scripts/admin.js list
+node scripts/admin.js delete-images <code>
+node scripts/admin.js delete-group <code>
+```
+
+The font is Bricolage Grotesque, under the SIL Open Font License 1.1.

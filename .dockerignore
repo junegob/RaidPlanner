@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+build
+.svelte-kit
+.data
+tests
+test-results
+playwright-report
+.env*
