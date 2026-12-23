@@ -72,8 +72,8 @@
 	<div class="page">
 		<main>{@render children()}</main>
 		<footer>
-			<p>Unofficial fan project, not affiliated with Square Enix. FINAL FANTASY XIV © SQUARE ENIX.</p>
-			<p><a href="/" data-sveltekit-reload>junegob.eu</a> <a href="/privacy.html" data-sveltekit-reload>Privacy</a> <a href="https://github.com/junegob/RaidPlanner">Source code</a></p>
+			<p><a href="/" data-sveltekit-reload>junegob.eu</a> <a href="/privacy.html" data-sveltekit-reload>Privacy</a> <a href="https://github.com/junegob/RaidPlanner">Source</a></p>
+			<p>Unofficial, not affiliated with Square Enix. FINAL FANTASY XIV © SQUARE ENIX.</p>
 		</footer>
 	</div>
 </div>
@@ -95,9 +95,9 @@
 	.foot { padding-top: 8px; }
 	.page { display: flex; flex-direction: column; width: 100%; max-width: 1180px; min-width: 0; padding: 26px 32px 0; }
 	main { flex: 1; }
-	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-top: 36px; padding: 12px 0; font-size: 12px; color: var(--muted); }
-	footer a { color: inherit; margin-left: 10px; }
-	footer a:first-child { margin-left: 0; }
+	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 36px; padding-bottom: 16px; font-size: 11px; color: var(--muted); }
+	footer p:first-child { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+	footer a { color: inherit; }
 
 	@media (min-width: 801px) {
 		:global([data-menu='small']) .shell { grid-template-columns: 66px minmax(0, 1fr); }
