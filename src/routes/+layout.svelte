@@ -24,16 +24,6 @@
 		narrow.addEventListener('change', read);
 		return () => narrow.removeEventListener('change', read);
 	});
-	// The login of someone who last came when the app was at /raid-planner. See routes/moved.
-	onMount(async () => {
-		if (data.groups.length) return;
-		try {
-			const response = await fetch('/raid-planner/session');
-			if (response.ok && (await response.json()).moved) location.reload();
-		} catch {
-			// They can still log in again.
-		}
-	});
 	afterNavigate(() => (open = false));
 	function toggle() {
 		if (phone) return void (open = !open);

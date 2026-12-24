@@ -557,39 +557,3 @@ test('permissions, notices, calendar and strats', async ({ page, browser }, info
 	await expect(helper.getByRole('button', { name: 'Add strat' })).toHaveCount(0);
 	for (const p of [helper, ...rest]) await p.context().close();
 });
-
-test('logins and links from the old address still work', async ({ page, browser, baseURL }) => {
-	const base = `${baseURL}/raid-tools/raid-planner`;
-	const url = await createGroup(page, 'Moving Day');
-	const [{ value }] = await page.context().cookies();
-	const code = url.split('/').at(-1);
-	// Stands in for the proxy, which hands the old address to /moved.
-	const old = async (path: string, cookie: string) =>
-		page.request.fetch(`${base}/moved/${path}`, { headers: { cookie }, maxRedirects: 0 });
-	const login = `raid_planner_session=${value}`;
-	await page.context().clearCookies();
-
-	const link = await old(`g/${code}/calendar?date=x`, login);
-	expect(link.status()).toBe(302);
-	expect(link.headers().location).toBe(`/raid-tools/raid-planner/g/${code}/calendar?date=x`);
-	const cookies = link.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
-	expect(cookies.find((c) => c.startsWith(login))).toMatch(/Path=\/raid-tools\/raid-planner;/);
-	expect(cookies.find((c) => !c.startsWith(login))).toMatch(/Max-Age=0; Path=\/raid-planner;/);
-	expect((await old('', '')).headers().location).toBe('/raid-tools/raid-planner/');
-	expect((await old('/evil.example/x', '')).headers().location).toMatch(/^\/raid-tools\/raid-planner\//);
-	const stranger = await old('session', 'raid_planner_session=made-up');
-	expect(await stranger.json()).toEqual({ moved: false });
-	expect(stranger.headers()['set-cookie']).toBeUndefined();
-
-	// Someone who opens the new address first is logged in there without doing anything.
-	const context = await browser.newContext();
-	await context.route('**/raid-planner/session', async (route) => {
-		if (new URL(route.request().url()).pathname !== '/raid-planner/session') return route.continue();
-		await context.addCookies([{ name: 'raid_planner_session', value, domain: 'localhost', path: '/raid-tools/raid-planner' }]);
-		await route.fulfill({ json: { moved: true } });
-	});
-	const visitor = watch(await context.newPage());
-	await visitor.goto(url);
-	await expect(visitor.getByRole('link', { name: 'Manage group' })).toBeVisible();
-	await context.close();
-});
