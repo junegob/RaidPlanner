@@ -30,6 +30,7 @@
 			{#each data.logins as l (l.id)}<LoginButton provider={l.id} name={l.name} to={data.to} />{/each}
 		</div>
 		<p class="hint">Groups you are in on this browser move to your account. We don't get your email address. <a href="/privacy.html#accounts" data-sveltekit-reload>What is stored</a></p>
+		<p class="hint">By logging in you agree to the <a href="/terms.html" data-sveltekit-reload>terms of use</a>.</p>
 	{/if}
 </div>
 

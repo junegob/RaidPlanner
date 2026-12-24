@@ -74,7 +74,7 @@
 	<div class="page">
 		<main>{@render children()}</main>
 		<footer>
-			<p><a href="/" data-sveltekit-reload>junegob.eu</a> <a href="/privacy.html" data-sveltekit-reload>Privacy</a> <a href="https://github.com/junegob/RaidPlanner">Source</a></p>
+			<p><a href="/" data-sveltekit-reload>junegob.eu</a> <a href="/privacy.html" data-sveltekit-reload>Privacy</a> <a href="/terms.html" data-sveltekit-reload>Terms</a> <a href="https://github.com/junegob/RaidPlanner">Source</a></p>
 			<p>Unofficial, not affiliated with Square Enix. FINAL FANTASY XIV © SQUARE ENIX.</p>
 		</footer>
 	</div>

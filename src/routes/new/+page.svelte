@@ -22,7 +22,7 @@
 		<label>Time zone <span>Raids keep the same clock time here all year. Every player sets their own zone.</span><TimezoneSelect zones={data.zones} bind:value={timezone} guess /></label>
 		<NewPassword label="Join password (optional)" name="join" min={6} hint="Share it with your players, together with the group link. If you leave it empty, people can only join with the invite links you create." shown required={false} />
 		<NewPassword label="Leader password" name="leader" min={8} hint="Keep this one to yourself. It cannot be recovered if you lose it." />
-		<p class="hint">Groups that nobody opens for six months are deleted.</p>
+		<p class="hint">Groups that nobody opens for six months are deleted. By creating a group you agree to the <a href="/terms.html" data-sveltekit-reload>terms of use</a>.</p>
 		<div aria-live="polite">{#if form?.problem}<p class="notice error">{form.problem}</p>{/if}</div>
 		<div><button class="primary" disabled={busy}>Create group</button></div>
 	</form>
