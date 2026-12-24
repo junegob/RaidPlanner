@@ -5,10 +5,10 @@
 
 	interface Props {
 		group: { code: string; name: string; description: string; fflogs_url: string | null };
-		head: { images: { logo?: string; picture?: string }; news: number; players: number };
+		head: { images: { logo?: string; picture?: string }; news: number; players: number; gear: boolean };
 		isLeader: boolean;
 		isPlayer: boolean;
-		tab: 'raids' | 'calendar' | 'notices' | 'strats' | 'players';
+		tab: 'raids' | 'calendar' | 'notices' | 'strats' | 'gear' | 'players';
 		about: string;
 		/** The answer to the last form, shown as a message at the bottom. */
 		form?: { problem?: string; done?: string } | null;
@@ -21,6 +21,7 @@
 		{ id: 'calendar', name: 'Calendar', href: resolve('/g/[code]/calendar', { code }), count: 0 },
 		{ id: 'notices', name: 'Notices', href: resolve('/g/[code]/notices', { code }), count: head.news },
 		{ id: 'strats', name: 'Strats', href: resolve('/g/[code]/strats', { code }), count: 0 },
+		...(head.gear ? [{ id: 'gear', name: 'Gear', href: resolve('/g/[code]/gear', { code }), count: 0 }] : []),
 		{ id: 'players', name: 'Players', href: resolve('/g/[code]/players', { code }), count: head.players }
 	]);
 

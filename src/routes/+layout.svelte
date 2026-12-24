@@ -54,6 +54,7 @@
 				{@render item(resolve('/'), 'groups', 'My groups', page.route.id === '/')}
 				{#if active.length}{@render item(resolve('/calendar'), 'calendar', 'Calendar', page.route.id === '/calendar')}{/if}
 				{@render item(resolve('/settings/jobs'), 'jobs', 'My jobs', page.route.id === '/settings/jobs')}
+				{#if data.account.available}{@render item(resolve('/account'), 'person', data.account.signedIn ? 'Account' : 'Log in', page.route.id === '/account')}{/if}
 				{@render item(resolve('/new'), 'plus', 'New group', page.route.id === '/new')}
 				{#if active.length}
 					<ul aria-label="Groups">

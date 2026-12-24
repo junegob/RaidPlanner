@@ -557,3 +557,95 @@ test('permissions, notices, calendar and strats', async ({ page, browser }, info
 	await expect(helper.getByRole('button', { name: 'Add strat' })).toHaveCount(0);
 	for (const p of [helper, ...rest]) await p.context().close();
 });
+
+/** Logs in at the stand-in for Discord or Google, see server.js. */
+async function logInAs(page: Page, person: string, provider = 'Discord') {
+	await page.context().addCookies([{ name: 'person', value: person, domain: 'localhost', path: '/' }]);
+	await page.getByRole('link', { name: `Continue with ${provider}` }).click();
+}
+const SHEET = '/raid-tools/raid-planner/account/sheet';
+/** A Greed Sheet with one job. */
+const sheet = (job: string, gear: Record<string, string>, have: Record<string, number> = {}) => ({
+	format: 'greed-sheet', version: 2, tier: '7.4', latest: '7.4', jobs: [{ id: job, on: true }],
+	tiers: { '7.4': { jobs: [{ id: job, on: true, weapon: 'raid', gear }], have } }
+});
+
+test('an account keeps groups and gear together', async ({ page, browser }, info) => {
+	const me = `ann-${info.testId}`;
+	const url = await createGroup(page, 'Gear Party');
+	await addMe(page, 'Ann', ['Warrior']);
+	expect(await (await page.request.put(SHEET, { data: { version: 0, sheet: {} } })).status()).toBe(401);
+
+	// From the gear page through the login and back, with the same player.
+	await tab(page, 'Gear');
+	await page.getByRole('main').getByRole('link', { name: 'Log in' }).click();
+	await page.getByRole('link', { name: 'Continue with Google' }).click();
+	await expect(page.getByText('The login was cancelled.')).toBeVisible();
+	await page.goto(`${url}/gear`);
+	await page.getByRole('main').getByRole('link', { name: 'Log in' }).click();
+	await logInAs(page, me);
+	await expect(page.getByRole('button', { name: 'Share my gear' })).toBeVisible();
+	await page.getByRole('button', { name: 'Share my gear' }).click();
+	await expect(page.getByText('No Warrior set in Greed Sheet')).toBeVisible();
+
+	// What Greed Sheet does. A change based on an old version is refused.
+	const body = { version: 0, sheet: sheet('WAR', { Body: 'raid', Head: 'tome', Ears: 'raid' }, { 'Fending/Ears/raid': 1 }) };
+	expect(await (await page.request.put(SHEET, { data: body })).json()).toMatchObject({ version: 1 });
+	const late = await page.request.put(SHEET, { data: body });
+	expect([late.status(), (await late.json()).version]).toEqual([409, 1]);
+	expect((await page.request.put(SHEET, { data: { version: 1, sheet: { format: 'other' } } })).status()).toBe(400);
+	expect((await page.request.put(SHEET, { data: JSON.stringify(body), headers: { 'content-type': 'text/plain' } })).status()).toBeGreaterThanOrEqual(400);
+
+	// Bob needs the same chest and has less.
+	const bob = await join(browser, url, 'Bob', ['Paladin']);
+	await bob.goto('/raid-tools/raid-planner/account');
+	await logInAs(bob, `bob-${info.testId}`, 'Google');
+	await expect(bob.getByRole('button', { name: 'Log out' })).toBeVisible();
+	await bob.request.put(SHEET, { data: { version: 0, sheet: sheet('PLD', { Body: 'raid', Head: 'raid' }) } });
+	await bob.goto(`${url}/gear`);
+	await bob.getByRole('button', { name: 'Share my gear' }).click();
+	const chest = (p: Page) => p.getByRole('listitem').filter({ has: p.locator('strong', { hasText: /^Chest$/ }) });
+	await expect(chest(bob)).toHaveText(/Bob\s*then Ann/);
+	await expect(bob.getByRole('button', { name: 'My order' })).toHaveCount(0);
+
+	// The leader's order.
+	await page.reload();
+	await expect(page.getByText('1 of 4')).toBeVisible();
+	await expect(page.getByText('for later')).toBeVisible();
+	await page.getByRole('button', { name: 'My order' }).click();
+	await expect(chest(page)).toHaveText(/Ann\s*then Bob/);
+	await page.getByRole('button', { name: 'Move Bob up' }).click();
+	await expect(chest(page)).toHaveText(/Bob\s*then Ann/);
+	await noSideScroll(page);
+
+	// On another device the account brings the group, the leader rights and the sheet.
+	const other = watch(await (await browser.newContext()).newPage());
+	await other.goto('/raid-tools/raid-planner/account?to=https://evil.example/');
+	await logInAs(other, me);
+	await expect(other).toHaveURL(/raid-planner\/account$/);
+	expect((await (await other.request.get(SHEET)).json()).version).toBe(1);
+	await other.goto(`${url}/manage`);
+	await expect(other.getByRole('button', { name: 'Pause or delete' })).toBeVisible();
+
+	// A second way in, but not one that is someone else's.
+	await other.goto('/raid-tools/raid-planner/account');
+	await other.context().addCookies([{ name: 'person', value: `bob-${info.testId}`, domain: 'localhost', path: '/' }]);
+	await other.getByRole('link', { name: 'Connect Google' }).click();
+	await expect(other.getByText('already belongs to another account')).toBeVisible();
+	await other.context().addCookies([{ name: 'person', value: me, domain: 'localhost', path: '/' }]);
+	await other.getByRole('link', { name: 'Connect Google' }).click();
+	await expect(other.getByRole('button', { name: 'Disconnect' })).toHaveCount(2);
+	await other.getByRole('button', { name: 'Disconnect' }).first().click();
+	await expect(other.getByRole('button', { name: 'Disconnect' })).toHaveCount(0);
+
+	// Deleting the account logs out everywhere and removes the gear, but not the player.
+	other.on('dialog', (d) => d.accept());
+	await other.getByRole('button', { name: 'Delete account' }).click();
+	await expect(other.getByRole('link', { name: 'Gear Party' })).toHaveCount(0);
+	expect(await (await page.request.get(SHEET)).json()).toEqual({ available: true, account: null });
+	await bob.reload();
+	await expect(bob.getByRole('listitem').filter({ hasText: 'Ann' })).toContainText('Not shared');
+	await bob.getByRole('button', { name: 'Stop sharing' }).click();
+	await expect(bob.getByRole('heading', { name: 'M9S' })).toHaveCount(0);
+	expect((await bob.request.get('/raid-tools/raid-planner/account/login/discord/callback?code=1&state=x', { maxRedirects: 0 })).headers().location).toContain('problem=failed');
+});

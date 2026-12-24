@@ -2,9 +2,10 @@
 //   node scripts/admin.js list
 //   node scripts/admin.js delete-group <code>
 //   node scripts/admin.js delete-images <code>
+//   node scripts/admin.js delete-account <discord|google> <id>
 import pg from 'pg';
 
-const [command, code] = process.argv.slice(2);
+const [command, code, subject] = process.argv.slice(2);
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await client.connect();
 try {
@@ -25,8 +26,14 @@ try {
 			[code]
 		);
 		console.log(`Deleted ${rowCount} image(s) from group ${code}.`);
+	} else if (command === 'delete-account' && code && subject) {
+		const { rowCount } = await client.query(
+			'DELETE FROM accounts USING identities i WHERE i.account_id = accounts.id AND i.provider = $1 AND i.subject = $2',
+			[code, subject]
+		);
+		console.log(rowCount ? 'Deleted the account.' : 'There is no such account.');
 	} else {
-		console.log('Use: list | delete-group <code> | delete-images <code>');
+		console.log('Use: list | delete-group <code> | delete-images <code> | delete-account <discord|google> <id>');
 		process.exitCode = 1;
 	}
 } finally {

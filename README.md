@@ -2,9 +2,19 @@
 
 Finds raid times and a party for a FINAL FANTASY XIV group. Everyone enters the jobs they can play, favourite first, and when they are free every week. The planner suggests raid nights and who plays what, for groups of 4 or 8.
 
-It runs at `junegob.eu/raid-tools/raid-planner`. There are no accounts: people join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
+It runs at `junegob.eu/raid-tools/raid-planner`. People join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
 
 A group also has a calendar with the real dates of its raids, notices, and a list of links to strats. Leaders can let single players manage the lineup, the calendar, the notices or the strats.
+
+An account is optional. It uses Discord or Google, and also works in [Greed Sheet](https://github.com/junegob/greed-sheet): the groups and the sheet are then the same on every device.
+
+## Gear
+
+Players with an account can share their Greed Sheet with a group. The Gear page then shows who gets each drop, for the job they play in that group. By default it goes to whoever has the fewest raid pieces and upgrades; a leader can set an order instead. Raid Planner never changes a sheet: players tick off what they got in Greed Sheet.
+
+`src/lib/greed-sheet` has Greed Sheet's own rules, items and icons, so both always agree. Copy them again after every change there, such as a new raid tier:
+
+    node scripts/copy-greed-sheet.js
 
 ## How a party is picked
 
@@ -57,6 +67,8 @@ CI runs the browser tests against a real Postgres 17.
 | --- | --- |
 | `DATABASE_URL` | Postgres connection. The app needs no right to change tables. |
 | `ORIGIN` | Public address, for example `https://junegob.eu` |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Login with Discord. Without them it is hidden. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The same for Google. Without either, there are no accounts and no gear page. |
 | `BODY_SIZE_LIMIT` | `11M`, so that a logo and a picture fit in one upload |
 | `ADDRESS_HEADER` | Header with the visitor's address, used only in memory to limit password guesses |
 | `DB_POOL_MAX` | Database connections, 5 by default |

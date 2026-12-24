@@ -2,6 +2,8 @@
 // E2E_DATABASE_URL (must be empty), or else starts an in-memory stand-in.
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 
 /** @type {import('node:child_process').ChildProcess | undefined} */
 let db;
@@ -13,6 +15,38 @@ else {
 	process.env.DB_POOL_MAX = '1'; // the stand-in mixes up simultaneous connections
 }
 if (spawnSync('node', ['scripts/migrate.js'], { stdio: 'inherit' }).status) process.exit(1);
+
+// Stands in for Discord and Google. The cookie `person` says who is sitting at the browser.
+/** @type {Map<string, { person: string, challenge: string, redirect: string }>} */
+const codes = new Map();
+const oauth = createServer(async (request, response) => {
+	const url = new URL(request.url ?? '', 'http://localhost:4198');
+	const [, provider, step] = url.pathname.split('/');
+	const answer = (/** @type {number} */ status, /** @type {object} */ body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+	if (step === 'authorize') {
+		const get = (/** @type {string} */ name) => url.searchParams.get(name) ?? '';
+		const person = /person=([\w-]+)/.exec(request.headers.cookie ?? '')?.[1];
+		const back = new URL(get('redirect_uri'));
+		back.searchParams.set('state', get('state'));
+		if (person) {
+			const code = String(codes.size + 1);
+			codes.set(code, { person, challenge: get('code_challenge'), redirect: get('redirect_uri') });
+			back.searchParams.set('code', code);
+		} else back.searchParams.set('error', 'access_denied');
+		return response.writeHead(302, { location: back.href }).end();
+	}
+	if (step === 'token') {
+		let body = '';
+		for await (const part of request) body += part;
+		const form = new URLSearchParams(body);
+		const known = codes.get(form.get('code') ?? '');
+		const proof = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
+		if (!known || known.challenge !== proof || known.redirect !== form.get('redirect_uri') || form.get('client_secret') !== `${provider}-secret`) return answer(400, {});
+		return answer(200, { access_token: known.person });
+	}
+	const person = request.headers.authorization?.replace('Bearer ', '');
+	answer(200, provider === 'discord' ? { id: person, username: person } : { sub: person });
+}).listen(4198);
 const app = spawn('node', ['build'], { stdio: 'inherit' });
-for (const signal of ['SIGINT', 'SIGTERM', 'exit']) process.on(signal, () => { app.kill(); db?.kill(); if (signal !== 'exit') process.exit(); });
+for (const signal of ['SIGINT', 'SIGTERM', 'exit']) process.on(signal, () => { app.kill(); db?.kill(); oauth.close(); if (signal !== 'exit') process.exit(); });
 app.on('exit', () => process.exit());

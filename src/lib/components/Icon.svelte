@@ -21,6 +21,8 @@
 		cross: 'M6 6l12 12M18 6L6 18',
 		download: 'M12 4v11M7 10.500l5 5 5-5M5 20h14',
 		pin: 'M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6',
+		gear: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4',
+		person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.500 20c.7-3.500 3.700-5 7.500-5s6.800 1.500 7.500 5',
 		leave: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9'
 	};
 	export type IconName = keyof typeof paths;

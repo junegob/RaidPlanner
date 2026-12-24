@@ -1,9 +1,11 @@
 import { query } from '#lib/server/db.ts';
+import { canLogIn } from '#lib/server/oauth.ts';
 import type { LayoutServerLoad } from './$types';
 
 /** The groups in the side menu and on the start page. */
 export const load = (async ({ locals }) => {
-	if (!locals.session) return { groups: [] };
+	const account = { available: canLogIn(), signedIn: !!locals.account };
+	if (!locals.session) return { groups: [], account };
 	const groups = await query<{ code: string; name: string; size: number; active: boolean; is_leader: boolean; player: string | null; logo: string | null; raids: number; players: number }>(
 		`SELECT g.code, g.name, g.size, g.active, m.is_leader, p.name AS player, i.version AS logo,
 		        (SELECT count(*)::int FROM raids r WHERE r.group_id = g.id) AS raids,
@@ -14,5 +16,5 @@ export const load = (async ({ locals }) => {
 		 WHERE m.session_hash = $1 ORDER BY lower(g.name)`,
 		[locals.session]
 	);
-	return { groups };
+	return { groups, account };
 }) satisfies LayoutServerLoad;

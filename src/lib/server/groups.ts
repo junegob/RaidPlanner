@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import type { RaidChange } from '#lib/calendar.ts';
@@ -7,6 +6,8 @@ import type { Permission } from '#lib/permissions.ts';
 import { query, type Query } from './db.ts';
 import { clearAttempts, countAttempt, isBlocked } from './limits.ts';
 import { verifyPassword } from './passwords.ts';
+import { ensureSession } from './sessions.ts';
+import { canLogIn } from './oauth.ts';
 
 export interface Group {
 	id: string;
@@ -29,44 +30,6 @@ export interface Access { group: Group; isLeader: boolean; playerId: string | nu
 export interface SavedRaid { id: string; start: number; minutes: number; picks: Pick[]; since: number; changes: RaidChange[] }
 
 const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week_min, g.raids_per_week, g.timezone, g.active, g.join_hash IS NOT NULL AS has_password';
-const COOKIE = 'raid_planner_session';
-const HALF_YEAR = 180 * 86_400;
-const DAY = 86_400_000;
-
-const hash = (token: string) => createHash('sha256').update(token).digest('hex');
-const cookieOptions = (event: RequestEvent) => ({
-	path: '/raid-tools/raid-planner', // the same as `paths.base` in vite.config.ts
-	httpOnly: true,
-	secure: event.url.protocol === 'https:',
-	sameSite: 'lax' as const,
-	maxAge: HALF_YEAR
-});
-
-/** Reads the login cookie. Called once per request, from the server hook. */
-export async function readSession(event: RequestEvent): Promise<string | null> {
-	const token = event.cookies.get(COOKIE);
-	if (!token) return null;
-	const id = hash(token);
-	const [session] = await query<{ last_seen_at: Date }>('SELECT last_seen_at FROM sessions WHERE id_hash = $1', [id]);
-	if (!session) return null;
-	if (Date.now() - session.last_seen_at.getTime() > DAY) {
-		await query('UPDATE sessions SET last_seen_at = now() WHERE id_hash = $1', [id]);
-		event.cookies.set(COOKIE, token, cookieOptions(event));
-	}
-	return id;
-}
-
-/** The cookie is only created when someone enters or creates a group. */
-async function ensureSession(event: RequestEvent): Promise<string> {
-	if (event.locals.session) return event.locals.session;
-	const token = randomBytes(32).toString('base64url');
-	const id = hash(token);
-	await query('INSERT INTO sessions (id_hash) VALUES ($1)', [id]);
-	event.cookies.set(COOKIE, token, cookieOptions(event));
-	event.locals.session = id;
-	return id;
-}
-
 export async function remember(event: RequestEvent, groupId: string, as: { leader?: boolean; playerId?: string } = {}) {
 	const session = await ensureSession(event);
 	await query(
@@ -144,7 +107,9 @@ export async function getHead({ group, session, playerId }: Access) {
 		news: extra?.news ?? 0,
 		players: extra?.players ?? 0,
 		/** The viewer's own zone in this group, if they are a player. */
-		zone: extra?.zone ?? null
+		zone: extra?.zone ?? null,
+		/** Gear is shared through accounts, so without a way to log in there is nothing to show. */
+		gear: canLogIn()
 	};
 }
 
@@ -218,10 +183,15 @@ export async function tryPassword(event: RequestEvent, target: string, password:
 }
 export const TOO_MANY = 'Too many wrong passwords. Wait 15 minutes and try again.';
 
-/** Anonymous groups and logins that nobody used for six months. */
+/** Groups and logins that nobody used for six months, and accounts for two years. An account keeps the groups it leads. */
 export async function purge() {
-	const groups = await query("DELETE FROM groups WHERE last_used_at < now() - interval '6 months' RETURNING id");
-	await query("DELETE FROM sessions WHERE last_seen_at < now() - interval '6 months'");
+	await query("DELETE FROM accounts WHERE last_seen_at < now() - interval '2 years'");
+	const groups = await query(
+		`DELETE FROM groups g WHERE last_used_at < now() - interval '6 months'
+		   AND NOT EXISTS (SELECT 1 FROM memberships m JOIN sessions s ON s.id_hash = m.session_hash WHERE m.group_id = g.id AND m.is_leader AND s.account_id IS NOT NULL)
+		 RETURNING id`
+	);
+	await query("DELETE FROM sessions WHERE last_seen_at < now() - interval '6 months' AND id_hash NOT LIKE 'account:%'");
 	await query('DELETE FROM invites WHERE expires_at < now()');
 	await query("DELETE FROM raid_changes WHERE week < now() - interval '35 days'");
 	if (groups.length) console.log(`Deleted ${groups.length} group(s) unused for six months.`);
