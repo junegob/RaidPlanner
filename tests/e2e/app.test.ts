@@ -598,6 +598,7 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 
 	// Bob needs the same chest and has less.
 	const bob = await join(browser, url, 'Bob', ['Paladin']);
+	await bob.context().setExtraHTTPHeaders({ 'x-test-address': `bob-${info.testId}` });
 	await bob.goto('/raid-tools/raid-planner/account');
 	await logInAs(bob, `bob-${info.testId}`, 'Google');
 	await expect(bob.getByRole('button', { name: 'Log out' })).toBeVisible();
@@ -619,7 +620,7 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 	await noSideScroll(page);
 
 	// On another device the account brings the group, the leader rights and the sheet.
-	const other = watch(await (await browser.newContext()).newPage());
+	const other = watch(await (await browser.newContext({ extraHTTPHeaders: { 'x-test-address': `other-${info.testId}` } })).newPage());
 	await other.goto('/raid-tools/raid-planner/account?to=https://evil.example/');
 	await logInAs(other, me);
 	await expect(other).toHaveURL(/raid-planner\/account$/);
@@ -641,6 +642,7 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 	// Deleting the account logs out everywhere and removes the gear, but not the player.
 	other.on('dialog', (d) => d.accept());
 	await other.getByRole('button', { name: 'Delete account' }).click();
+	await expect(other).toHaveURL(/raid-planner\/?$/); // once the account is gone
 	await expect(other.getByRole('link', { name: 'Gear Party' })).toHaveCount(0);
 	expect(await (await page.request.get(SHEET)).json()).toEqual({ available: true, account: null });
 	await bob.reload();
