@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
@@ -15,7 +16,8 @@
 		<ul class="card">
 			{#each data.logins as l (l.id)}
 				<li>
-					<span><strong>{l.name}</strong>{#if l.connected}<small>{l.user ?? 'Connected'}</small>{/if}</span>
+					{#if l.id === 'discord' && data.account.avatar}<Avatar avatar={data.account.avatar} size={40} />{/if}
+					<span class="who"><strong>{l.name}</strong>{#if l.connected}<small>{l.user ?? 'Connected'}</small>{/if}</span>
 					{#if !l.connected}<LoginButton provider={l.id} name={l.name} connect />
 					{:else if several}<form method="POST" action="?/disconnect" use:enhance><input type="hidden" name="provider" value={l.id} /><button class="quiet">Disconnect</button></form>{/if}
 				</li>
@@ -40,6 +42,7 @@
 	ul { padding-block: 6px; }
 	li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; }
 	li + li { border-top: 1px solid var(--line); }
+	.who { flex: 1; min-width: 0; }
 	strong { display: block; font-weight: 600; }
 	small { color: var(--muted); font-size: 13px; }
 </style>

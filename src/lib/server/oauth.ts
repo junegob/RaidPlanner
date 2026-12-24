@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { avatarName } from './avatars.ts';
 import type { Identity } from './sessions.ts';
 
 // The browser tests put a stand-in for both sites here.
@@ -11,9 +12,9 @@ interface Site {
 	token: string;
 	user: string;
 	scope: string;
-	read: (user: Record<string, unknown>) => { subject: unknown; name: string | null };
+	read: (user: Record<string, unknown>) => { subject: unknown; name: string | null; avatar: string | null };
 }
-/** Asks for as little as possible: no email address from either, and no name from Google. */
+/** Asks for as little as possible: no email address from either, and no name or picture from Google. */
 const SITES: Record<Provider, Site> = {
 	discord: {
 		name: 'Discord',
@@ -21,7 +22,7 @@ const SITES: Record<Provider, Site> = {
 		token: 'https://discord.com/api/oauth2/token',
 		user: 'https://discord.com/api/users/@me',
 		scope: 'identify',
-		read: (u) => ({ subject: u.id, name: typeof u.username === 'string' ? u.username.slice(0, 80) : null })
+		read: (u) => ({ subject: u.id, name: typeof u.username === 'string' ? u.username.slice(0, 80) : null, avatar: avatarName(u.avatar) })
 	},
 	google: {
 		name: 'Google',
@@ -29,7 +30,7 @@ const SITES: Record<Provider, Site> = {
 		token: 'https://oauth2.googleapis.com/token',
 		user: 'https://openidconnect.googleapis.com/v1/userinfo',
 		scope: 'openid',
-		read: (u) => ({ subject: u.sub, name: null })
+		read: (u) => ({ subject: u.sub, name: null, avatar: null })
 	}
 };
 if (TEST) for (const [id, site] of Object.entries(SITES)) Object.assign(site, { authorize: `${TEST}/${id}/authorize`, token: `${TEST}/${id}/token`, user: `${TEST}/${id}/user` });
@@ -76,7 +77,7 @@ export async function finishLogin(provider: Provider, redirectUri: string, code:
 		method: 'POST',
 		body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: id, client_secret: secret, code_verifier: verifier })
 	});
-	const { subject, name } = site.read(await ask(site.user, { headers: { authorization: `Bearer ${access_token}` } }));
+	const { subject, name, avatar } = site.read(await ask(site.user, { headers: { authorization: `Bearer ${access_token}` } }));
 	if (typeof subject !== 'string' || !subject || subject.length > 255) throw new Error(`${site.name} did not say who logged in`);
-	return { provider, subject, name };
+	return { provider, subject, name, avatar };
 }

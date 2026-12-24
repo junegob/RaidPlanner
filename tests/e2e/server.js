@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 
 /** @type {import('node:child_process').ChildProcess | undefined} */
@@ -19,6 +20,7 @@ if (spawnSync('node', ['scripts/migrate.js'], { stdio: 'inherit' }).status) proc
 // Stands in for Discord and Google. The cookie `person` says who is sitting at the browser.
 /** @type {Map<string, { person: string, challenge: string, redirect: string }>} */
 const codes = new Map();
+const PICTURE = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#b391e6' } }).png().toBuffer();
 const oauth = createServer(async (request, response) => {
 	const url = new URL(request.url ?? '', 'http://localhost:4198');
 	const [, provider, step] = url.pathname.split('/');
@@ -44,8 +46,9 @@ const oauth = createServer(async (request, response) => {
 		if (!known || known.challenge !== proof || known.redirect !== form.get('redirect_uri') || form.get('client_secret') !== `${provider}-secret`) return answer(400, {});
 		return answer(200, { access_token: known.person });
 	}
+	if (step === 'avatars') return url.pathname.includes('/gone-') ? answer(404, {}) : response.writeHead(200, { 'content-type': 'image/png' }).end(PICTURE);
 	const person = request.headers.authorization?.replace('Bearer ', '');
-	answer(200, provider === 'discord' ? { id: person, username: person } : { sub: person });
+	answer(200, provider === 'discord' ? { id: person, username: person, avatar: person?.startsWith('plain') ? null : 'a'.repeat(32) } : { sub: person });
 }).listen(4198);
 const app = spawn('node', ['build'], { stdio: 'inherit' });
 for (const signal of ['SIGINT', 'SIGTERM', 'exit']) process.on(signal, () => { app.kill(); db?.kill(); oauth.close(); if (signal !== 'exit') process.exit(); });

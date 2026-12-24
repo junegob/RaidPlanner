@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { getProfile } from '#lib/server/avatars.ts';
 import { query } from '#lib/server/db.ts';
 import { isSheet } from '#lib/server/gear.ts';
 import { canLogIn } from '#lib/server/oauth.ts';
@@ -13,7 +14,7 @@ const saved = async (account: string): Promise<Saved> =>
 	(await query<Saved>('SELECT version, data AS sheet FROM sheets WHERE account_id = $1', [account]))[0] ?? { version: 0, sheet: null };
 
 export const GET: RequestHandler = async ({ locals: { account } }) =>
-	json({ available: canLogIn(), account, ...(account ? await saved(account) : {}) }, { headers });
+	json({ available: canLogIn(), account, ...(account ? { avatar: (await getProfile(account))?.avatar ?? null, ...(await saved(account)) } : {}) }, { headers });
 
 /** `version` is the one the change is based on. If there is a newer one by now, that one comes back with a 409. */
 export const PUT: RequestHandler = async ({ locals: { account }, request }) => {

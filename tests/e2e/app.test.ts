@@ -588,6 +588,12 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 	await page.getByRole('button', { name: 'Share my gear' }).click();
 	await expect(page.getByText('No Warrior set in Greed Sheet')).toBeVisible();
 
+	// The picture from Discord, which only its owner can load.
+	const picture = page.locator('header img[src*="/account/avatar"]:visible');
+	expect(await picture.evaluate(async (img: HTMLImageElement) => (await img.decode(), img.naturalWidth))).toBe(8);
+	const AVATAR = '/raid-tools/raid-planner/account/avatar';
+	expect((await page.request.get(AVATAR)).headers()).toMatchObject({ 'content-type': 'image/png', 'cache-control': 'private, max-age=3600' });
+
 	// What Greed Sheet does. A change based on an old version is refused.
 	const body = { version: 0, sheet: sheet('WAR', { Body: 'raid', Head: 'tome', Ears: 'raid' }, { 'Fending/Ears/raid': 1 }) };
 	expect(await (await page.request.put(SHEET, { data: body })).json()).toMatchObject({ version: 1 });
@@ -608,6 +614,9 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 	const chest = (p: Page) => p.getByRole('listitem').filter({ has: p.locator('strong', { hasText: /^Chest$/ }) });
 	await expect(chest(bob)).toHaveText(/Bob\s*then Ann/);
 	await expect(bob.getByRole('button', { name: 'My order' })).toHaveCount(0);
+
+	expect((await bob.request.get(AVATAR)).status()).toBe(404); // Google gives none
+	await expect(bob.locator('header img[src*="/account/avatar"]')).toHaveCount(0);
 
 	// The leader's order.
 	await page.reload();
@@ -650,4 +659,12 @@ test('an account keeps groups and gear together', async ({ page, browser }, info
 	await bob.getByRole('button', { name: 'Stop sharing' }).click();
 	await expect(bob.getByRole('heading', { name: 'M9S' })).toHaveCount(0);
 	expect((await bob.request.get('/raid-tools/raid-planner/account/login/discord/callback?code=1&state=x', { maxRedirects: 0 })).headers().location).toContain('problem=failed');
+});
+
+test('a picture that Discord no longer has is replaced by an icon', async ({ page }, info) => {
+	await page.goto('/raid-tools/raid-planner/account');
+	await logInAs(page, `gone-${info.testId}`);
+	await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+	await expect(page.locator('img[src*="/account/avatar"]')).toHaveCount(0);
+	expect(await (await page.request.get(SHEET)).json()).toMatchObject({ avatar: null });
 });

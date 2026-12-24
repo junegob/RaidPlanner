@@ -47,14 +47,14 @@ export async function ensureSession(event: RequestEvent): Promise<string> {
 	return id;
 }
 
-export interface Identity { provider: 'discord' | 'google'; subject: string; name: string | null }
+export interface Identity { provider: 'discord' | 'google'; subject: string; name: string | null; avatar: string | null }
 
 /**
  * Logs this browser in, and makes the account if there is none yet. The groups this browser was in
  * move to the account. Someone who is logged in already connects a second way to log in instead:
  * false means that one belongs to another account.
  */
-export async function logIn(event: RequestEvent, { provider, subject, name }: Identity): Promise<boolean> {
+export async function logIn(event: RequestEvent, { provider, subject, name, avatar }: Identity): Promise<boolean> {
 	const current = event.locals.account;
 	const token = randomBytes(32).toString('base64url');
 	const done = await transaction(async (query) => {
@@ -67,11 +67,11 @@ export async function logIn(event: RequestEvent, { provider, subject, name }: Id
 			[{ id: account }] = await query<{ id: string }>('INSERT INTO accounts DEFAULT VALUES RETURNING id');
 			await query('INSERT INTO sessions (id_hash, account_id) VALUES ($1, $2)', [sessionOf(account), account]);
 		}
-		if (known) await query('UPDATE identities SET name = $3 WHERE provider = $1 AND subject = $2', [provider, subject, name]);
+		if (known) await query('UPDATE identities SET name = $3, avatar = $4 WHERE provider = $1 AND subject = $2', [provider, subject, name, avatar]);
 		else {
 			const added = await query(
-				'INSERT INTO identities (provider, subject, account_id, name) VALUES ($1, $2, $3, $4) ON CONFLICT (account_id, provider) DO NOTHING RETURNING 1',
-				[provider, subject, account, name]
+				'INSERT INTO identities (provider, subject, account_id, name, avatar) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (account_id, provider) DO NOTHING RETURNING 1',
+				[provider, subject, account, name, avatar]
 			);
 			if (!added.length) return false;
 		}
