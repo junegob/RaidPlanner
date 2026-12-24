@@ -13,7 +13,7 @@ export default defineConfig({
 	],
 	webServer: {
 		command: 'node tests/e2e/server.js',
-		url: 'http://localhost:4199/raid-planner/readyz',
+		url: 'http://localhost:4199/raid-tools/raid-planner/readyz',
 		env: { PORT: '4199', ORIGIN: 'http://localhost:4199', BODY_SIZE_LIMIT: '11M', TEST_ONLY_SCRYPT_LOG_N: '10', ADDRESS_HEADER: 'x-test-address' }
 	}
 });

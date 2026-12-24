@@ -8,7 +8,7 @@ export default defineConfig({
 			adapter: adapter(),
 			// SvelteKit's own `enhance` is still an action.
 			compilerOptions: { warningFilter: (w) => w.code !== 'action_deprecated' },
-			paths: { base: '/raid-planner' },
+			paths: { base: '/raid-tools/raid-planner' },
 			csp: {
 				mode: 'nonce',
 				directives: {

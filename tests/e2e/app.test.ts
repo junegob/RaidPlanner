@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }, info) => {
 test.afterEach(() => expect(problems).toEqual([]));
 
 async function createGroup(page: Page, name: string, size: '4' | '8' = '4') {
-	await page.goto('/raid-planner/new');
+	await page.goto('/raid-tools/raid-planner/new');
 	await expect(page.getByLabel('Time zone')).toHaveValue('Europe/Rome');
 	await page.getByLabel('Group name').fill(name);
 	await page.locator(`input[name=size][value="${size}"]`).check();
@@ -134,7 +134,7 @@ test('passwords protect the group', async ({ page, browser }) => {
 	await guess('leader-secret');
 	await expect(visitor.getByText('Too many wrong passwords')).toBeVisible();
 	const [cookie] = await visitor.context().cookies();
-	expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/raid-planner' });
+	expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/raid-tools/raid-planner' });
 	await visitor.context().close();
 });
 
@@ -202,7 +202,7 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await show(page, 'Pause or delete');
 	await page.getByRole('button', { name: 'Make inactive' }).click();
 	await expect(page.getByText('The group is now inactive.')).toBeVisible();
-	await page.goto('/raid-planner');
+	await page.goto('/raid-tools/raid-planner');
 	await expect(page.getByRole('heading', { name: 'Inactive' })).toBeVisible();
 	await page.goto(`${url}/manage`);
 	await show(page, 'Pause or delete');
@@ -217,7 +217,7 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 });
 
 test('default jobs, copied times and conflicts across two groups', async ({ page, browser }, info) => {
-	await page.goto('/raid-planner/settings/jobs');
+	await page.goto('/raid-tools/raid-planner/settings/jobs');
 	await page.getByRole('button', { name: 'Paladin', exact: true }).click();
 	await page.getByRole('button', { name: 'Warrior', exact: true }).click();
 	await page.getByRole('button', { name: 'Move Warrior up' }).click();
@@ -251,10 +251,10 @@ test('default jobs, copied times and conflicts across two groups', async ({ page
 	await show(page, 'Pause or delete');
 	await page.getByRole('button', { name: 'Make inactive' }).click();
 	await expect(page.getByText('The group is now inactive.')).toBeVisible();
-	await page.goto('/raid-planner');
+	await page.goto('/raid-tools/raid-planner');
 	await expect(page.getByText('You have two raids at the same time')).toHaveCount(0);
 
-	await page.goto('/raid-planner/settings/jobs');
+	await page.goto('/raid-tools/raid-planner/settings/jobs');
 	await page.getByRole('button', { name: 'Remove Paladin' }).click();
 	await page.getByLabel('Conflict One').check();
 	await page.getByRole('button', { name: 'Use these jobs there too' }).click();
@@ -285,7 +285,7 @@ test('times can be painted with the mouse and toggled with the keyboard', async 
 });
 
 test('a group without a join password is entered with single-use links', async ({ page, browser }, info) => {
-	await page.goto('/raid-planner/new');
+	await page.goto('/raid-tools/raid-planner/new');
 	await page.getByLabel('Group name').fill('Invite Only');
 	const leader = page.getByRole('textbox', { name: 'Leader password' });
 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -512,7 +512,7 @@ test('permissions, notices, calendar and strats', async ({ page, browser }, info
 	await helper.getByRole('button', { name: /^Undo, back to Tue/ }).click();
 	await expect(dates.nth(2)).toContainText(/Tue .* 19:00/);
 
-	await page.goto('/raid-planner/calendar');
+	await page.goto('/raid-tools/raid-planner/calendar');
 	await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
 	await expect(page.locator('main ul.card li').nth(1)).toContainText('Cancelled');
 	await noSideScroll(page);
@@ -556,4 +556,40 @@ test('permissions, notices, calendar and strats', async ({ page, browser }, info
 	await expect(helper.locator('ol li')).toHaveCount(1);
 	await expect(helper.getByRole('button', { name: 'Add strat' })).toHaveCount(0);
 	for (const p of [helper, ...rest]) await p.context().close();
+});
+
+test('logins and links from the old address still work', async ({ page, browser, baseURL }) => {
+	const base = `${baseURL}/raid-tools/raid-planner`;
+	const url = await createGroup(page, 'Moving Day');
+	const [{ value }] = await page.context().cookies();
+	const code = url.split('/').at(-1);
+	// Stands in for the proxy, which hands the old address to /moved.
+	const old = async (path: string, cookie: string) =>
+		page.request.fetch(`${base}/moved/${path}`, { headers: { cookie }, maxRedirects: 0 });
+	const login = `raid_planner_session=${value}`;
+	await page.context().clearCookies();
+
+	const link = await old(`g/${code}/calendar?date=x`, login);
+	expect(link.status()).toBe(302);
+	expect(link.headers().location).toBe(`/raid-tools/raid-planner/g/${code}/calendar?date=x`);
+	const cookies = link.headersArray().filter((h) => h.name.toLowerCase() === 'set-cookie').map((h) => h.value);
+	expect(cookies.find((c) => c.startsWith(login))).toMatch(/Path=\/raid-tools\/raid-planner;/);
+	expect(cookies.find((c) => !c.startsWith(login))).toMatch(/Max-Age=0; Path=\/raid-planner;/);
+	expect((await old('', '')).headers().location).toBe('/raid-tools/raid-planner/');
+	expect((await old('/evil.example/x', '')).headers().location).toMatch(/^\/raid-tools\/raid-planner\//);
+	const stranger = await old('session', 'raid_planner_session=made-up');
+	expect(await stranger.json()).toEqual({ moved: false });
+	expect(stranger.headers()['set-cookie']).toBeUndefined();
+
+	// Someone who opens the new address first is logged in there without doing anything.
+	const context = await browser.newContext();
+	await context.route('**/raid-planner/session', async (route) => {
+		if (new URL(route.request().url()).pathname !== '/raid-planner/session') return route.continue();
+		await context.addCookies([{ name: 'raid_planner_session', value, domain: 'localhost', path: '/raid-tools/raid-planner' }]);
+		await route.fulfill({ json: { moved: true } });
+	});
+	const visitor = watch(await context.newPage());
+	await visitor.goto(url);
+	await expect(visitor.getByRole('link', { name: 'Manage group' })).toBeVisible();
+	await context.close();
 });

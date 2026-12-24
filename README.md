@@ -2,7 +2,7 @@
 
 Finds raid times and a party for a FINAL FANTASY XIV group. Everyone enters the jobs they can play, favourite first, and when they are free every week. The planner suggests raid nights and who plays what, for groups of 4 or 8.
 
-It runs at `junegob.eu/raid-planner`. There are no accounts: people join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
+It runs at `junegob.eu/raid-tools/raid-planner`. There are no accounts: people join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
 
 A group also has a calendar with the real dates of its raids, notices, and a list of links to strats. Leaders can let single players manage the lineup, the calendar, the notices or the strats.
 
@@ -39,7 +39,7 @@ pnpm install
 node scripts/dev-db.js 54329 .data      # keep this running
 export DATABASE_URL=postgres://postgres@127.0.0.1:54329/postgres DB_POOL_MAX=1
 node scripts/migrate.js
-pnpm dev                                # http://localhost:5173/raid-planner
+pnpm dev                                # http://localhost:5173/raid-tools/raid-planner
 ```
 
 ```bash

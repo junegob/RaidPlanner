@@ -35,7 +35,7 @@ const DAY = 86_400_000;
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 const cookieOptions = (event: RequestEvent) => ({
-	path: '/raid-planner', // the same as `paths.base` in vite.config.ts
+	path: '/raid-tools/raid-planner', // the same as `paths.base` in vite.config.ts
 	httpOnly: true,
 	secure: event.url.protocol === 'https:',
 	sameSite: 'lax' as const,
@@ -54,6 +54,15 @@ export async function readSession(event: RequestEvent): Promise<string | null> {
 		event.cookies.set(COOKIE, token, cookieOptions(event));
 	}
 	return id;
+}
+
+/** Gives the login cookie of the old address the new path. False when there is no valid one. */
+export function moveSession(event: RequestEvent) {
+	const token = event.cookies.get(COOKIE);
+	if (!token || !event.locals.session) return false;
+	event.cookies.set(COOKIE, token, cookieOptions(event));
+	event.cookies.delete(COOKIE, { path: '/raid-planner' });
+	return true;
 }
 
 /** The cookie is only created when someone enters or creates a group. */
