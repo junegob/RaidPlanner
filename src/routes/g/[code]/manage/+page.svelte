@@ -9,7 +9,7 @@
 	import PerWeek from '#lib/components/PerWeek.svelte';
 	import TimezoneSelect from '#lib/components/TimezoneSelect.svelte';
 	import { duration } from '#lib/format.ts';
-	import { jobName } from '#lib/jobs.ts';
+	import { PERMISSIONS } from '#lib/permissions.ts';
 	import { maxPlayers } from '#lib/planner.ts';
 	import type { SubmitFunction } from './$types';
 
@@ -74,25 +74,20 @@
 	<div class="panel">
 	<section class="card" hidden={section !== 'players'}>
 		<h2>Players</h2>
-		{#if l.players.length}
+			{#if l.players.length}
+				<p class="hint">Players use these permissions with their own password. Lock jobs on the <a href={resolve('/g/[code]/players', { code: data.code })}>Players page</a>.</p>
 			<ul>
 				{#each l.players as p (p.id)}
 					<li>
 						<h3>{p.name}<span class="icons">{#each p.jobs as j (j)}<JobIcon job={j} size={22} label />{/each}</span></h3>
-						<form method="POST" action="?/player" class="actions" onchange={(e) => e.currentTarget.requestSubmit()} use:enhance={save}>
-							<input type="hidden" name="id" value={p.id} />
-							<label class="inline"><span class="visually-hidden">Job of {p.name}</span>
-								<select name="locked" value={p.lockedJob ?? ''}>
-									<option value="">Planner decides</option>
-									{#each [...new Set([...p.jobs, ...(p.lockedJob ? [p.lockedJob] : [])])] as j (j)}<option value={j}>Always {jobName(j)}</option>{/each}
-								</select>
-							</label>
-							<label class="check"><input type="checkbox" name="always" checked={p.alwaysIn} /> Always in</label>
-						</form>
 						<div class="actions">
 							<form method="POST" action="?/reset" use:enhance={ask(`Reset the password of ${p.name}?`)}><input type="hidden" name="id" value={p.id} /><IconButton class="quiet" icon="key" label="Reset password" /></form>
 							<form method="POST" action="?/removePlayer" use:enhance={ask(`Remove ${p.name} from the group? Their jobs and times are deleted.`)}><input type="hidden" name="id" value={p.id} /><IconButton class="quiet danger" icon="bin" label="Remove player" /></form>
 						</div>
+						<form method="POST" action="?/permissions" class="permissions" aria-label="Permissions of {p.name}" onchange={(e) => e.currentTarget.requestSubmit()} use:enhance={save}>
+							<input type="hidden" name="id" value={p.id} />
+							{#each PERMISSIONS as permission (permission.id)}<label class="check" title={permission.text}><input type="checkbox" name="permission" value={permission.id} checked={p.permissions.includes(permission.id)} /> {permission.name}</label>{/each}
+						</form>
 						{@render message(p.id)}
 					</li>
 				{/each}
@@ -192,7 +187,7 @@
 	<section class="card" hidden={section !== 'end'}>
 		<h2>Delete the group</h2>
 		<form method="POST" action="?/delete" class="form" use:enhance>
-			<label><b>Type <em>{l.group.name}</em> to confirm</b> <span>This deletes all players, raids and images. It cannot be undone.</span><input name="confirm" autocomplete="off" required /></label>
+			<label><b>Type <em>{l.group.name}</em> to confirm</b> <span>This deletes all players, raids, notices, strats and images. It cannot be undone.</span><input name="confirm" autocomplete="off" required /></label>
 			{@render message('delete')}
 			<div><IconButton class="danger" icon="bin" label="Delete group" /></div>
 		</form>
@@ -215,7 +210,7 @@
 	li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 	li:last-child { padding-bottom: 0; }
 	li h3 { flex: 1 1 180px; }
-	li select { width: 180px; }
+	.permissions { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 20px; }
 	li .message { flex-basis: 100%; }
 	li .actions { gap: 4px 14px; }
 	li div.actions { gap: 0; }
@@ -237,7 +232,6 @@
 	}
 	@media (max-width: 640px) {
 		li h3 { flex: 1; }
-		li > form { order: 1; flex-basis: 100%; }
-		li .message { order: 2; }
+		.permissions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 	}
 </style>

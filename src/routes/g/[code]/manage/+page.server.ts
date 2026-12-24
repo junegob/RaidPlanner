@@ -1,13 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { query, transaction } from '#lib/server/db.ts';
-import { TOO_MANY, findGroup, getPlayers, remember, requireAccess, requireLeader, tryPassword } from '#lib/server/groups.ts';
+import { TOO_MANY, findGroup, remember, requireAccess, requireLeader, tryPassword } from '#lib/server/groups.ts';
 import { ImageError, prepareImage, saveImage } from '#lib/server/images.ts';
 import { INVITE_DAYS, createInvites } from '#lib/server/invites.ts';
 import { hashPassword, randomText } from '#lib/server/passwords.ts';
 import { Form, RAID_MINUTES } from '#lib/server/validate.ts';
 import { ZONES } from '#lib/server/zones.ts';
-import { isJob } from '#lib/jobs.ts';
+import { isPermission } from '#lib/permissions.ts';
 import { maxPlayers } from '#lib/planner.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,7 +15,7 @@ export const load = (async (event) => {
 	const { group, isLeader } = await requireAccess(event);
 	if (!isLeader) return { leader: null, name: group.name, code: group.code };
 	const [players, images, [{ open }]] = await Promise.all([
-		getPlayers(group.id),
+		query<{ id: string; name: string; jobs: string[]; permissions: string[] }>('SELECT id, name, jobs, permissions FROM players WHERE group_id = $1 ORDER BY created_at, id', [group.id]),
 		query<{ kind: string }>('SELECT kind FROM images WHERE group_id = $1', [group.id]),
 		query<{ open: number }>('SELECT count(*)::int AS open FROM invites WHERE group_id = $1 AND expires_at > now()', [group.id])
 	]);
@@ -26,7 +26,7 @@ export const load = (async (event) => {
 		leader: {
 			group: shown,
 			images: images.map((i) => i.kind),
-			players: players.map(({ id, name, jobs, lockedJob, alwaysIn }) => ({ id, name, jobs, lockedJob, alwaysIn })),
+			players,
 			zones: ZONES,
 			raidMinutes: RAID_MINUTES,
 			openInvites: open,
@@ -90,17 +90,14 @@ export const actions = {
 		});
 		return problem ? fail(409, { at: 'settings', problem }) : { at: 'settings', done: 'Raid settings saved.' };
 	},
-	player: async (event) => {
+	permissions: async (event) => {
 		const { group } = await requireLeader(event);
 		const data = await event.request.formData();
-		const locked = String(data.get('locked') ?? '');
-		if (locked && !isJob(locked)) return fail(400, { at: String(data.get('id')), problem: 'Choose a job from the list.' });
-		await query(
-			`UPDATE players SET locked_job = CASE WHEN $1 = '' OR $1 = ANY(jobs) OR $1 = locked_job THEN nullif($1, '') ELSE locked_job END, always_in = $2
-			 WHERE id::text = $3 AND group_id = $4`,
-			[locked, data.get('always') === 'on', String(data.get('id')), group.id]
-		);
-		return { at: String(data.get('id')), done: 'Player saved. Raids you already confirmed do not change.' };
+		const id = String(data.get('id'));
+		const permissions = [...new Set(data.getAll('permission').map(String).filter(isPermission))];
+		const saved = await query('UPDATE players SET permissions = $1 WHERE id::text = $2 AND group_id = $3 RETURNING id', [permissions, id, group.id]);
+		if (!saved.length) return fail(404, { at: 'players', problem: 'This player has left the group.' });
+		return { at: id, done: 'Permissions saved.' };
 	},
 	reset: async (event) => {
 		const { group } = await requireLeader(event);

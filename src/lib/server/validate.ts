@@ -57,6 +57,17 @@ export class Form {
 		else if (!value.includes('1')) this.fail('Mark at least one time when you are free.');
 		return value;
 	}
+	link(name: string) {
+		const value = this.raw(name).trim();
+		try {
+			const url = new URL(value);
+			if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 500) return url.href;
+		} catch {
+			// handled below
+		}
+		this.fail('The link must be complete and start with https://.');
+		return '';
+	}
 	fflogs(name = 'fflogs') {
 		const value = this.raw(name).trim();
 		if (!value) return null;

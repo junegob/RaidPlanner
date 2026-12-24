@@ -19,6 +19,8 @@
 		up: 'M12 19V5M6 11l6-6 6 6',
 		down: 'M12 5v14M6 13l6 6 6-6',
 		cross: 'M6 6l12 12M18 6L6 18',
+		download: 'M12 4v11M7 10.500l5 5 5-5M5 20h14',
+		pin: 'M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6',
 		leave: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9'
 	};
 	export type IconName = keyof typeof paths;

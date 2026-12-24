@@ -1,4 +1,5 @@
 import { jobRole, type Role } from './jobs.ts';
+import { raidDates, type RaidChange } from './calendar.ts';
 import { STEP, WEEK_MINUTES, isFree, nextMonday, occurrence, offsetAt } from './time.ts';
 
 export type GroupSize = 4 | 8;
@@ -455,22 +456,19 @@ export function raidHealth(
 }
 
 /** Pairs of raids from different groups that happen at the same time in the next weeks. */
-export function findConflicts<T extends { group: string; timezone: string; start: number; minutes: number }>(
+export function findConflicts<T extends { group: string; timezone: string; start: number; minutes: number; since?: number; changes?: RaidChange[] }>(
 	raids: T[],
 	now: number
 ): { a: T; b: T; instant: number }[] {
 	const conflicts: { a: T; b: T; instant: number }[] = [];
-	const instants = raids.map((r) => {
-		const monday = nextMonday(now, r.timezone);
-		return Array.from({ length: 28 }, (_, week) => occurrence(monday, r.start, r.timezone, week - 1));
-	});
+	const instants = raids.map((r) =>
+		raidDates(r, now, 27).flatMap((d) => (d.state === 'cancelled' ? [] : d.instant))
+	);
 	for (let i = 0; i < raids.length; i++) {
 		for (let j = i + 1; j < raids.length; j++) {
 			if (raids[i].group === raids[j].group) continue;
 			const clash = instants[i].find(
-				(a) =>
-					a + raids[i].minutes * 60_000 > now &&
-					instants[j].some((b) => a < b + raids[j].minutes * 60_000 && b < a + raids[i].minutes * 60_000)
+				(a) => instants[j].some((b) => a < b + raids[j].minutes * 60_000 && b < a + raids[i].minutes * 60_000)
 			);
 			if (clash) conflicts.push({ a: raids[i], b: raids[j], instant: clash });
 		}

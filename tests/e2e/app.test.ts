@@ -53,6 +53,11 @@ async function join(browser: Browser, url: string, name: string, jobs: string[],
 	return page;
 }
 const show = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const tab = async (page: Page, name: string) => {
+	const link = page.getByRole('navigation', { name: 'Group', exact: true }).getByRole('link', { name: new RegExp(`^${name}`) });
+	await link.click();
+	await expect(link).toHaveAttribute('aria-current', 'page');
+};
 const noSideScroll = async (page: Page) =>
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 
@@ -98,7 +103,7 @@ test('passwords protect the group', async ({ page, browser }) => {
 	await expect(visitor).toHaveURL(/\/join$/);
 	await expect(visitor.getByRole('heading', { name: 'Private Party' })).toBeVisible();
 	expect(await visitor.content()).not.toContain('Keeper');
-	for (const path of ['/me', '/manage', '/image/logo']) {
+	for (const path of ['/me', '/manage', '/image/logo', '/players', '/notices', '/calendar', '/calendar/raids.ics', '/strats']) {
 		expect((await visitor.request.get(url + path, { maxRedirects: 0 })).status()).toBe(303);
 	}
 	await visitor.getByLabel('Password').fill('wrong-one');
@@ -106,12 +111,12 @@ test('passwords protect the group', async ({ page, browser }) => {
 	await expect(visitor.getByText('That password is not right.')).toBeVisible();
 	await visitor.getByLabel('Password').fill('join-us');
 	await visitor.getByRole('button', { name: 'Enter group' }).click();
-	await visitor.getByRole('button', { name: /^Players/ }).click();
+	await tab(visitor, 'Players');
 	await expect(visitor.getByText('Keeper')).toBeVisible();
 
 	// A member cannot use leader actions, even without the page.
 	const origin = new URL(url).origin;
-	for (const action of ['manage?/delete', 'manage?/removePlayer', '?/confirm']) {
+	for (const action of ['manage?/delete', 'manage?/removePlayer', 'manage?/permissions', '?/confirm', '?/cancel', 'players', 'notices?/post', 'notices?/delete', 'calendar?/cancel', 'calendar?/move', 'strats?/create', 'strats?/move', 'strats?/delete']) {
 		const res = await visitor.request.post(action.startsWith('?') ? url + action : `${url}/${action}`, { form: { confirm: 'Private Party' }, headers: { origin } });
 		expect(res.status()).toBe(403);
 	}
@@ -160,9 +165,12 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	expect(image.headers()['content-type']).toBe('image/webp');
 	expect((await image.body()).includes('secret-place')).toBe(false);
 
-	await show(page, 'Players');
+	await page.goto(`${url}/players`);
 	await page.locator('select[name=locked]').selectOption('BRD');
 	await expect(page.getByText('Player saved.')).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/players-${info.project.name}.png`, fullPage: true });
+	await page.goto(`${url}/manage`);
 	await noSideScroll(page);
 	await page.screenshot({ path: `test-results/manage-${info.project.name}.png`, fullPage: true });
 
@@ -179,8 +187,8 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	await page.goto(url);
 	await expect(page.locator('.picture')).toBeVisible();
 	await expect(page.getByText('1–2× 3 hours a week')).toBeVisible();
-	await page.getByRole('button', { name: /^Players/ }).click();
-	await expect(page.getByText('job locked')).toBeVisible();
+	await tab(page, 'Players');
+	await expect(page.locator('select[name=locked]')).toHaveValue('BRD');
 	await page.getByRole('link', { name: 'Add my jobs and times' }).click();
 	await page.getByText('Already added yourself? Log in').click();
 	await page.getByLabel('Your name').selectOption('Solo Sam');
@@ -395,4 +403,157 @@ test('the side menu lists groups, collapses and is remembered', async ({ page, i
 		await link.click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Menu Mates' })).toBeVisible();
 	}
+});
+
+test('permissions, notices, calendar and strats', async ({ page, browser }, info) => {
+	const shot = (p: Page, name: string) => p.screenshot({ path: `test-results/${name}-${info.project.name}.png`, fullPage: true });
+	page.on('dialog', (d) => d.accept());
+	const url = await createGroup(page, 'Second Wind');
+	await addMe(page, 'Tank Tia', ['Paladin']);
+	const [helper, ...rest] = await Promise.all([
+		join(browser, url, 'Healer Hal', ['White Mage']),
+		join(browser, url, 'Melee Mo', ['Samurai']),
+		join(browser, url, 'Caster Cy', ['Red Mage']),
+		join(browser, url, 'Bard Bea', ['Bard'])
+	]);
+	helper.on('dialog', (d) => d.accept());
+	const origin = new URL(url).origin;
+	const post = async (path: string, form: Record<string, string>) => (await helper.request.post(url + path, { form, headers: { origin } })).status();
+	// Without permission there is nothing to use, on the page or behind it.
+	await helper.goto(url);
+	await expect(helper.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+	await tab(helper, 'Notices');
+	await expect(helper.getByLabel('New notice')).toHaveCount(0);
+	expect(await post('/notices?/post', { body: 'nope' })).toBe(403);
+
+	await page.goto(`${url}/manage`);
+	const allow = page.getByRole('form', { name: 'Permissions of Healer Hal' });
+	for (const name of ['Manage lineup', 'Manage calendar', 'Post notices', 'Edit strats']) {
+		const saved = page.waitForResponse((r) => r.request().method() === 'POST');
+		await allow.getByLabel(name).check();
+		await saved;
+	}
+	await expect(page.getByText('Permissions saved.')).toBeVisible();
+	await page.reload();
+	for (const name of ['Manage lineup', 'Edit strats']) await expect(allow.getByLabel(name)).toBeChecked();
+	await noSideScroll(page);
+	await shot(page, 'permissions');
+
+	// Lineup: the helper confirms the raid, but still cannot do what only leaders can.
+	await helper.goto(url);
+	await helper.getByRole('button', { name: 'Confirm', exact: true }).click();
+	await expect(helper.getByText('Confirmed', { exact: true })).toBeVisible();
+	expect(await post('/manage?/removePlayer', { id: 'x' })).toBe(403);
+	expect(await post('/manage?/permissions', { id: 'x', permission: 'lineup' })).toBe(403);
+
+	// Notices: new for others, not for the writer; the pinned one shows on the group page.
+	await tab(helper, 'Notices');
+	await helper.getByLabel('New notice').fill('Bring food.\n<b>Really.</b>');
+	await helper.getByLabel('Pin to the top').check();
+	await helper.getByRole('button', { name: 'Post' }).click();
+	await expect(helper.getByText('<b>Really.</b>')).toBeVisible();
+	await expect(helper.getByText('New', { exact: true })).toHaveCount(0);
+	await page.goto(url);
+	await expect(page.locator('.pinned')).toContainText('Bring food.');
+	await expect(page.getByRole('link', { name: 'Notices 1 new' })).toBeVisible();
+	await tab(page, 'Notices');
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
+	await expect(page.getByText('Healer Hal,')).toBeVisible();
+	await noSideScroll(page);
+	await shot(page, 'notices');
+	await page.reload();
+	await expect(page.getByText('New', { exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Unpin notice' }).click();
+	await expect(page.getByText('Pinned', { exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Delete notice' }).click();
+	await expect(page.getByText('There are no notices yet.')).toBeVisible();
+
+	// Calendar: one date can be moved or cancelled.
+	const [melee] = rest;
+	await melee.goto(`${url}/calendar`);
+	await expect(melee.locator('article')).toBeVisible();
+	await expect(melee.getByRole('button', { name: 'Cancel this date' })).toHaveCount(0);
+	await tab(helper, 'Calendar');
+	const dates = helper.locator('button.time');
+	await expect(dates.first()).toContainText(/Tue .* 19:00/);
+	const count = await dates.count();
+	await dates.nth(1).click();
+	await helper.getByRole('button', { name: 'Cancel this date' }).click();
+	await expect(dates.nth(1)).toContainText('Cancelled');
+	await dates.nth(2).click();
+	await helper.getByRole('button', { name: 'Move this date' }).click();
+	const field = helper.getByLabel('New start');
+	const usual = await field.inputValue();
+	const shift = (days: number, time: string) => new Date(Date.parse(`${usual}Z`) + days * 86_400_000).toISOString().slice(0, 10) + `T${time}`;
+	await field.fill(shift(20, '19:00'));
+	await helper.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(helper.getByText('A raid can move up to 14 days.')).toBeVisible();
+	await field.fill(shift(7, '20:00'));
+	await helper.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(helper.getByText('already has a raid at that time')).toBeVisible();
+	await field.fill(shift(1, '20:30'));
+	await noSideScroll(helper);
+	await shot(helper, 'move');
+	await helper.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect(dates.nth(2)).toContainText(/Wed .* 20:30/);
+	await expect(helper.getByText('Moved from Tue')).toBeVisible();
+	await expect(helper.getByText('not free')).toHaveCount(4);
+	expect(await dates.count()).toBe(count);
+
+	const file = await helper.request.get(`${url}/calendar/raids.ics`);
+	expect(file.headers()['content-type']).toContain('text/calendar');
+	const text = await file.text();
+	expect(text).toContain('SUMMARY:Raid: Second Wind');
+	expect(text.match(/BEGIN:VEVENT/g)!.length).toBeGreaterThanOrEqual(24);
+	expect(text).toContain(shift(1, '').slice(0, 10).replaceAll('-', '') + 'T');
+	const download = helper.waitForEvent('download');
+	await helper.getByRole('link', { name: 'Download for your calendar app' }).click();
+	expect((await download).suggestedFilename()).toBe('raids.ics');
+	await helper.getByRole('button', { name: /^Undo, back to Tue/ }).click();
+	await expect(dates.nth(2)).toContainText(/Tue .* 19:00/);
+
+	await page.goto('/raid-planner/calendar');
+	await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+	await expect(page.locator('main ul.card li').nth(1)).toContainText('Cancelled');
+	await noSideScroll(page);
+	await shot(page, 'my-calendar');
+	await page.locator('main ul.card li a').nth(1).click();
+	await expect(page.locator('button.time').nth(1)).toHaveAttribute('aria-current', 'true');
+
+	// Strats: a list of links, in the order the editors choose.
+	await tab(helper, 'Strats');
+	const add = async (name: string, link: string) => {
+		await helper.getByLabel('Name', { exact: true }).fill(name);
+		await helper.getByLabel('Link', { exact: true }).fill(link);
+		await helper.getByRole('button', { name: 'Add strat' }).click();
+	};
+	await add('Fight One', 'http://raidplan.io/plan/1');
+	await expect(helper.getByText('must be complete and start with https://')).toBeVisible();
+	await add('Fight One', 'https://raidplan.io/plan/1');
+	await expect(helper.locator('ol li')).toHaveCount(1);
+	await add('Fight Two', 'https://www.example.org/video');
+	await expect(helper.locator('ol li')).toHaveCount(2);
+	const link = helper.getByRole('link', { name: 'Fight Two' });
+	await expect(link).toHaveAttribute('href', 'https://www.example.org/video');
+	await expect(link).toHaveAttribute('rel', /noopener noreferrer/);
+	await expect(link).toContainText('example.org');
+	await helper.getByRole('button', { name: 'Move Fight Two up' }).click();
+	await expect(helper.locator('ol li').first()).toContainText('Fight Two');
+	await noSideScroll(helper);
+	await shot(helper, 'strats');
+	await helper.getByRole('button', { name: 'Delete Fight One' }).click();
+	await expect(helper.locator('ol li')).toHaveCount(1);
+
+	// Taken back, a permission stops working at once.
+	await page.goto(`${url}/manage`);
+	const saved = page.waitForResponse((r) => r.request().method() === 'POST');
+	await allow.getByLabel('Edit strats').uncheck();
+	await saved;
+	expect(await post('/strats?/create', { title: 'nope' })).toBe(403);
+	expect(await post('/strats?/delete', { id: 'x' })).toBe(403);
+	expect(await post('/notices?/post', { body: 'still fine' })).toBe(200);
+	await helper.reload();
+	await expect(helper.locator('ol li')).toHaveCount(1);
+	await expect(helper.getByRole('button', { name: 'Add strat' })).toHaveCount(0);
+	for (const p of [helper, ...rest]) await p.context().close();
 });

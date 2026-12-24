@@ -1,19 +1,21 @@
 import { fail } from '@sveltejs/kit';
 import { transaction, query } from '#lib/server/db.ts';
-import { getConflicts, getPlayers, getRaids, requireAccess, requireLeader } from '#lib/server/groups.ts';
+import { getConflicts, getHead, getPlayers, getRaids, requireAccess, requirePermission } from '#lib/server/groups.ts';
 import { cachedPlan } from '#lib/server/plan-cache.ts';
-import { lineupProblem, maxPlayers, overlaps, raidHealth, type Pick } from '#lib/planner.ts';
+import { lineupProblem, overlaps, raidHealth, type Pick } from '#lib/planner.ts';
 import { nextMonday, occurrence } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load = (async (event) => {
-	const { group, isLeader, playerId, session } = await requireAccess(event);
+	const access = await requireAccess(event);
+	const { group, isLeader, playerId, session, can } = access;
 	const now = Date.now();
-	const [players, raids, images, conflicts] = await Promise.all([
+	const [players, raids, head, conflicts, [pinned]] = await Promise.all([
 		getPlayers(group.id),
 		getRaids(group.id),
-		query<{ kind: 'logo' | 'picture'; version: string }>('SELECT kind, version FROM images WHERE group_id = $1', [group.id]),
-		getConflicts(session)
+		getHead(access),
+		getConflicts(session),
+		query<{ body: string }>('SELECT body FROM notices WHERE group_id = $1 AND pinned', [group.id])
 	]);
 	const plan = group.active
 		? await cachedPlan({
@@ -23,7 +25,7 @@ export const load = (async (event) => {
 				perWeekMax: group.raids_per_week,
 				timezone: group.timezone,
 				players,
-				confirmed: raids,
+				confirmed: raids.map(({ start, minutes, picks }) => ({ start, minutes, picks })),
 				now
 			})
 		: null;
@@ -31,18 +33,21 @@ export const load = (async (event) => {
 	const { id: _, ...shown } = group;
 	return {
 		group: shown,
+		head,
+		can,
 		isLeader,
 		playerId,
-		maxPlayers: maxPlayers(group.size),
-		viewerZone: players.find((p) => p.id === playerId)?.timezone ?? null,
+		pinned: pinned?.body ?? null,
 		// Other players' free times stay on the server.
-		players: players.map(({ id, name, jobs, lockedJob, alwaysIn }) => ({ id, name, jobs, lockedJob, alwaysIn })),
+		players: players.map(({ id, name }) => ({ id, name })),
 		raids: raids.map((r) => ({
-			...r,
+			id: r.id,
+			start: r.start,
+			minutes: r.minutes,
+			picks: r.picks,
 			instant: occurrence(monday, r.start, group.timezone),
 			health: raidHealth(r, group.timezone, players, now)
 		})),
-		images: Object.fromEntries(images.map((i) => [i.kind, i.version])) as { logo?: string; picture?: string },
 		conflicts: conflicts.filter((c) => c.groups.some((g) => g.code === group.code)),
 		plan
 	};
@@ -66,7 +71,7 @@ function parseRaids(text: unknown): { start: number; picks: Pick[] }[] | null {
 
 export const actions = {
 	confirm: async (event) => {
-		const { group } = await requireLeader(event);
+		const { group } = await requirePermission(event, 'lineup');
 		const raids = parseRaids((await event.request.formData()).get('raids'));
 		if (!raids) return fail(400, { problem: 'Reload the page and try again.' });
 		const problem = await transaction(async (query) => {
@@ -89,7 +94,7 @@ export const actions = {
 		return problem ? fail(409, { problem }) : { done: raids.length > 1 ? 'Raids confirmed.' : 'Raid confirmed.' };
 	},
 	cancel: async (event) => {
-		const { group } = await requireLeader(event);
+		const { group } = await requirePermission(event, 'lineup');
 		const id = String((await event.request.formData()).get('id'));
 		await query('DELETE FROM raids WHERE id::text = $1 AND group_id = $2', [id, group.id]);
 		return { done: 'Raid removed from the schedule.' };

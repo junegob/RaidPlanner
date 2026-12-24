@@ -55,7 +55,7 @@ export function weekMinute(instant: number, tz: string) {
 }
 
 /** Turns a wall-clock value into an instant. Times skipped by a clock change move forward. */
-function toInstant(wallMs: number, tz: string) {
+export function toInstant(wallMs: number, tz: string) {
 	const first = wallMs - offsetAt(wallMs, tz) * MINUTE;
 	const second = wallMs - offsetAt(first, tz) * MINUTE;
 	if (wall(second, tz) === wallMs) return second;
@@ -91,6 +91,17 @@ export const describeWeekMinute = (minute: number) =>
 
 export const describeInstant = (instant: number, tz: string) =>
 	describeWeekMinute(weekMinute(instant, tz));
+
+/** Like "Tue 19 Jan". */
+export const describeDay = (instant: number, tz: string) =>
+	new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }).format(instant).replace(',', '');
+
+/** The value of a `datetime-local` field. */
+export const localInput = (instant: number, tz: string) => new Date(wall(instant, tz)).toISOString().slice(0, 16);
+export function fromLocalInput(value: string, tz: string) {
+	const ms = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) ? Date.parse(`${value}Z`) : NaN;
+	return Number.isNaN(ms) ? null : toInstant(ms, tz);
+}
 
 export const describeDate = (instant: number, tz: string) =>
 	new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric' }).format(instant);

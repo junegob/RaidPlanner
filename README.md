@@ -4,6 +4,8 @@ Finds raid times and a party for a FINAL FANTASY XIV group. Everyone enters the 
 
 It runs at `junegob.eu/raid-planner`. There are no accounts: people join a group with a password or with an invite link that works once, leaders have their own password, and so does each player.
 
+A group also has a calendar with the real dates of its raids, notices, and a list of links to strats. Leaders can let single players manage the lineup, the calendar, the notices or the strats.
+
 ## How a party is picked
 
 Each rule outweighs everything below it.
@@ -17,6 +19,12 @@ Each rule outweighs everything below it.
 The code is in `src/lib/planner.ts`. To add a job, add one line to `src/lib/jobs.ts`.
 
 A group sets a minimum and a maximum number of raids per week. Up to the minimum, any party that follows rule 1 will do. Raids beyond it are optional and need a standard split, no duplicate jobs and everyone marked as always in.
+
+## Dates
+
+A confirmed raid repeats every week at the group's local time. `src/lib/calendar.ts` turns it into dates. Cancelling or moving one date is stored for that week only.
+
+The calendar file (`raids.ics`) is a copy made when it is downloaded. There is no live feed, because its address would have to contain a secret.
 
 ## Look
 
