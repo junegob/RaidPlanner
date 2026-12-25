@@ -8,6 +8,7 @@ import { TOO_MANY, findGroup, remember, requireAccess, requireLeader, tryPasswor
 import { ImageError, prepareImage, saveImage } from '#lib/server/images.ts';
 import { INVITE_DAYS, createInvites } from '#lib/server/invites.ts';
 import { hashPassword, randomText } from '#lib/server/passwords.ts';
+import { unseal } from '#lib/server/seal.ts';
 import { Form, RAID_MINUTES } from '#lib/server/validate.ts';
 import { ZONES } from '#lib/server/zones.ts';
 import { isPermission } from '#lib/permissions.ts';
@@ -33,7 +34,7 @@ export const load = (async (event) => {
 			players,
 			zones: ZONES,
 			raidMinutes: RAID_MINUTES,
-			discord: botReady() ? { add: addBotUrl()!, channel: channel ?? null, loggedIn: !!event.locals.account } : null,
+			discord: botReady() ? { add: addBotUrl()!, channel: channel ? { ...channel, name: unseal(channel.name) } : null, loggedIn: !!event.locals.account } : null,
 			openInvites: open,
 			inviteDays: INVITE_DAYS
 		}

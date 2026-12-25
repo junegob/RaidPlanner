@@ -1,4 +1,5 @@
 import { query } from './db.ts';
+import { seal, unseal } from './seal.ts';
 
 // The browser tests put a stand-in for Discord here, see oauth.ts.
 const CDN = process.env.TEST_ONLY_OAUTH_URL ? `${process.env.TEST_ONLY_OAUTH_URL}/discord` : 'https://cdn.discordapp.com';
@@ -13,7 +14,8 @@ export const avatarName = (value: unknown) => (typeof value === 'string' && /^(a
 export async function getProfile(account: string | null) {
 	if (!account) return null;
 	const [row] = await query<{ subject: string; name: string | null; avatar: string | null }>("SELECT subject, name, avatar FROM identities WHERE account_id = $1 AND provider = 'discord'", [account]);
-	return row ?? null;
+	const subject = unseal(row?.subject);
+	return subject ? { subject, name: unseal(row.name), avatar: unseal(row.avatar) } : null;
 }
 
 // Pictures only pass through: they are kept in memory for an hour at most.
@@ -28,7 +30,7 @@ export async function fetchAvatar(subject: string, avatar: string) {
 	const response = await fetch(`${CDN}/avatars/${encodeURIComponent(subject)}/${avatar}.png?size=128`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
 	if (response.status === 404) {
 		// They have another picture by now. We learn which one at their next login.
-		await query("UPDATE identities SET avatar = NULL WHERE provider = 'discord' AND subject = $1 AND avatar = $2", [subject, avatar]);
+		await query("UPDATE identities SET avatar = NULL WHERE provider = 'discord' AND subject = $1 AND avatar = $2", [seal(subject), seal(avatar)]);
 		return null;
 	}
 	const type = response.headers.get('content-type') ?? '';

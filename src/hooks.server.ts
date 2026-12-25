@@ -4,9 +4,11 @@ import { updateBoards } from '#lib/server/discord/board.ts';
 import { COMMANDS } from '#lib/server/discord/commands.ts';
 import { startReminders } from '#lib/server/discord/posts.ts';
 import { purge } from '#lib/server/groups.ts';
+import { startSealing } from '#lib/server/seal.ts';
 import { readSession } from '#lib/server/sessions.ts';
 
-export const init: ServerInit = () => {
+export const init: ServerInit = async () => {
+	await startSealing();
 	const run = () => purge().catch((e) => console.error('Clean-up failed:', e.message));
 	run();
 	setInterval(run, 86_400_000).unref();

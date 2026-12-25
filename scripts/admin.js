@@ -4,6 +4,7 @@
 //   node scripts/admin.js delete-images <code>
 //   node scripts/admin.js delete-account <discord|google> <id>
 import pg from 'pg';
+import { seal } from './seal.js';
 
 const [command, code, subject] = process.argv.slice(2);
 const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
@@ -29,7 +30,7 @@ try {
 	} else if (command === 'delete-account' && code && subject) {
 		const { rowCount } = await client.query(
 			'DELETE FROM accounts USING identities i WHERE i.account_id = accounts.id AND i.provider = $1 AND i.subject = $2',
-			[code, subject]
+			[code, seal(subject)]
 		);
 		console.log(rowCount ? 'Deleted the account.' : 'There is no such account.');
 	} else {

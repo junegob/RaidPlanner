@@ -4,7 +4,8 @@ import { jobName } from '../../jobs.ts';
 import type { Pick } from '../../planner.ts';
 import { query } from '../db.ts';
 import { RAID_EXTRAS } from '../raid-extras.ts';
-import { DiscordError, botReady, discord, page } from './api.ts';
+import { unseal } from '../seal.ts';
+import { DiscordError, botReady, discord, messages, page } from './api.ts';
 
 const MINUTE = 60_000;
 
@@ -34,7 +35,7 @@ export async function lineup(picks: Pick[], ping: boolean) {
 	const users: string[] = [];
 	const lines = picks.map(({ playerId, job }) => {
 		const person = people.find((p) => p.id === playerId);
-		const found = ping ? person?.discord : null;
+		const found = ping ? unseal(person?.discord) : null;
 		if (found && !users.includes(found)) users.push(found);
 		return `${jobName(job)}: ${person ? plain(person.name) : 'nobody'}${found ? ` <@${found}>` : ''}`;
 	});
@@ -58,7 +59,7 @@ export async function attempt(channel: string, work: () => Promise<unknown>) {
 		return false;
 	}
 }
-const post = (channel: string, body: object) => attempt(channel, () => discord('POST', `/channels/${channel}/messages`, body));
+const post = (channel: string, body: object) => attempt(channel, () => discord('POST', messages(channel), body));
 
 /** Tells the group's channel, if it has one. Nobody has to wait for it, and it never fails the change itself. */
 export function announce(group: { id: string; code: string }, text: string | (() => Promise<string>)) {

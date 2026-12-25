@@ -4,7 +4,8 @@ import { duration } from '../../format.ts';
 import { jobName } from '../../jobs.ts';
 import { query } from '../db.ts';
 import { getPlayers, getRaids } from '../groups.ts';
-import { DiscordError, TERMS, botReady, discord, page } from './api.ts';
+import { seal } from '../seal.ts';
+import { DiscordError, TERMS, botReady, discord, messages, page } from './api.ts';
 import { attempt, plain, when } from './posts.ts';
 
 const UNKNOWN_MESSAGE = 10008;
@@ -69,14 +70,14 @@ async function update(channel: string, repost: boolean) {
 		let message = row.message;
 		if (message) {
 			try {
-				await discord('PATCH', `/channels/${channel}/messages/${message}`, body);
+				await discord('PATCH', messages(channel, message), body);
 			} catch (e) {
 				if (!(e instanceof DiscordError && e.code === UNKNOWN_MESSAGE)) throw e;
 				message = null;
 			}
 		}
 		// Someone who deletes the message does not want it back until the next setup.
-		if (!message && (repost || !row.message)) message = (await discord<{ id: string }>('POST', `/channels/${channel}/messages`, body)).id;
+		if (!message && (repost || !row.message)) message = seal((await discord<{ id: string }>('POST', messages(channel), body)).id);
 		await query('UPDATE discord_channels SET message_id = coalesce($2, message_id), message_hash = $3 WHERE channel_id = $1 AND group_id = $4', [channel, message, hash, row.id]);
 	});
 }
@@ -85,7 +86,7 @@ async function update(channel: string, repost: boolean) {
 export async function closeBoard(group: { id: string; name: string }) {
 	const [row] = await query<{ channel: string; message: string | null }>('DELETE FROM discord_channels WHERE group_id = $1 RETURNING channel_id AS channel, message_id AS message', [group.id]);
 	if (row?.message && botReady()) {
-		void inTurn(row.channel, () => discord('PATCH', `/channels/${row.channel}/messages/${row.message}`, { content: `**${plain(group.name)}** is closed in this channel.`, components: [], allowed_mentions: { parse: [] } })).catch((e) =>
+		void inTurn(row.channel, () => discord('PATCH', messages(row.channel, row.message!), { content: `**${plain(group.name)}** is closed in this channel.`, components: [], allowed_mentions: { parse: [] } })).catch((e) =>
 			console.error('Discord message not closed:', e.message)
 		);
 	}

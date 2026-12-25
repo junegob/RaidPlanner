@@ -1,4 +1,5 @@
 import { createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { canSeal, unseal } from '../seal.ts';
 import { COOKIE_PATH } from '../sessions.ts';
 
 // The browser tests put a stand-in for Discord here, see tests/e2e/server.js.
@@ -18,6 +19,9 @@ export class DiscordError extends Error {
 		super(`Discord answered with ${status}${code ? `, code ${code}` : ''}`);
 	}
 }
+
+/** The messages of a channel, or one of them. Both come encrypted from the database. */
+export const messages = (channel: string, message?: string) => `/channels/${unseal(channel)}/messages${message ? `/${unseal(message)}` : ''}`;
 
 export async function discord<T>(method: string, path: string, body?: object, tries = 3): Promise<T> {
 	const response = await fetch(API + path, {
@@ -45,7 +49,7 @@ export const addBotUrl = () => app && `https://discord.com/oauth2/authorize?clie
 
 /** Tells Discord our commands and where to send them. Needs nothing but the token. */
 export async function startBot(commands: object[]) {
-	if (!TOKEN) return;
+	if (!TOKEN || !canSeal) return;
 	const again = (work: () => Promise<void>, seconds: number, tries: number) =>
 		work().catch((e) => {
 			console.error('Discord bot:', e.message);

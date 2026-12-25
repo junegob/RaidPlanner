@@ -3,6 +3,7 @@ import { resolve } from '$app/paths';
 import { query, transaction } from '#lib/server/db.ts';
 import { canLogIn, providers } from '#lib/server/oauth.ts';
 import { safeReturn } from '#lib/server/login.ts';
+import { unseal } from '#lib/server/seal.ts';
 import { logOut } from '#lib/server/sessions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -18,7 +19,7 @@ export const load = (async ({ locals: { account }, url }) => {
 	const identities = account ? await query<{ provider: string; name: string | null }>('SELECT provider, name FROM identities WHERE account_id = $1', [account]) : [];
 	return {
 		signedIn: !!account,
-		logins: providers().map((p) => ({ ...p, ...(identities.find((i) => i.provider === p.id) ? { connected: true, user: identities.find((i) => i.provider === p.id)!.name } : { connected: false, user: null }) })),
+		logins: providers().map((p) => ({ ...p, ...(identities.find((i) => i.provider === p.id) ? { connected: true, user: unseal(identities.find((i) => i.provider === p.id)!.name) } : { connected: false, user: null }) })),
 		to: safeReturn(url.searchParams.get('to') ?? '', url.origin),
 		problem: PROBLEMS[url.searchParams.get('problem') ?? ''] ?? null
 	};

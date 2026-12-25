@@ -86,6 +86,7 @@ CI runs the browser tests against a real Postgres 17.
 | --- | --- |
 | `DATABASE_URL` | Postgres connection. The app needs no right to change tables. |
 | `ORIGIN` | Public address, for example `https://junegob.eu` |
+| `DATA_KEY` | Encrypts Discord and Google user IDs, Discord names and picture references, and the Discord channels. Make it once with `openssl rand -hex 32` and never change it: without it those are lost. Without a key there are no accounts and no bot. |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Login with Discord. Without them it is hidden. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The same for Google. Without either, there are no accounts and no gear page. |
 | `DISCORD_BOT_TOKEN` | The Discord bot. Without it the bot is hidden. It needs the login with Discord too. |

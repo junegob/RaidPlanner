@@ -13,7 +13,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY migrations ./migrations
-COPY scripts/migrate.js scripts/admin.js ./scripts/
+COPY scripts/migrate.js scripts/admin.js scripts/seal.js ./scripts/
 USER 65532:65532
 EXPOSE 3000
 CMD ["node", "build"]

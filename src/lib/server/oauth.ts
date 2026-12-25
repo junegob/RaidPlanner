@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { avatarName } from './avatars.ts';
+import { canSeal, seal, sealIf } from './seal.ts';
 import type { Identity } from './sessions.ts';
 
 // The browser tests put a stand-in for both sites here.
@@ -41,7 +42,7 @@ const keys = (provider: Provider) => {
 	return id && secret ? { id, secret } : null;
 };
 /** Only the sites the server has keys for. */
-export const providers = () => (Object.keys(SITES) as Provider[]).filter(keys).map((id) => ({ id, name: SITES[id].name }));
+export const providers = () => (Object.keys(SITES) as Provider[]).filter((p) => canSeal && keys(p)).map((id) => ({ id, name: SITES[id].name }));
 export const canLogIn = () => providers().length > 0;
 export const isProvider = (id: string): id is Provider => providers().some((p) => p.id === id);
 
@@ -79,5 +80,5 @@ export async function finishLogin(provider: Provider, redirectUri: string, code:
 	});
 	const { subject, name, avatar } = site.read(await ask(site.user, { headers: { authorization: `Bearer ${access_token}` } }));
 	if (typeof subject !== 'string' || !subject || subject.length > 255) throw new Error(`${site.name} did not say who logged in`);
-	return { provider, subject, name, avatar };
+	return { provider, subject: seal(subject), name: sealIf(name), avatar: sealIf(avatar) };
 }

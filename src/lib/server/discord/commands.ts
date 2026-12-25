@@ -8,6 +8,7 @@ import { enterGroup, getRaids, insertGroup, type Group } from '../groups.ts';
 import { createInvites } from '../invites.ts';
 import { countAttempt, isBlocked } from '../limits.ts';
 import { avatarName } from '../avatars.ts';
+import { seal, sealIf, unseal } from '../seal.ts';
 import { unknownPlayerHash } from '../passwords.ts';
 import { accountOf, sessionOf } from '../sessions.ts';
 import { Form, RAID_MINUTES } from '../validate.ts';
@@ -136,24 +137,26 @@ async function reset(group: Here, account: string | null) {
 	});
 }
 
-async function connect(group: { id: string; name: string }, channel: { id: string; name?: string }) {
+async function connect(group: { id: string; name: string }, channel: { id: string; name: string }) {
 	const [old] = await query<{ channel: string }>('SELECT channel_id AS channel FROM discord_channels WHERE group_id = $1', [group.id]);
 	if (old && old.channel !== channel.id) await closeBoard(group); // it moves here
-	await query('INSERT INTO discord_channels (group_id, channel_id, channel_name) VALUES ($1, $2, $3) ON CONFLICT (group_id) DO UPDATE SET channel_name = $3', [group.id, channel.id, (channel.name ?? 'channel').slice(0, 100)]);
+	await query('INSERT INTO discord_channels (group_id, channel_id, channel_name) VALUES ($1, $2, $3) ON CONFLICT (group_id) DO UPDATE SET channel_name = $3', [group.id, channel.id, channel.name]);
 }
 
 /** Answers a command or button, and then brings the group's message up to date. */
 export async function answer(event: Interaction) {
 	const result = await handle(event);
-	if (event.type === 2 && event.channel && event.data?.name === 'raid') void updateBoards(event.channel.id).catch((e) => console.error('Discord messages failed:', e.message));
+	if (event.type === 2 && event.channel && event.data?.name === 'raid') void updateBoards(seal(event.channel.id)).catch((e) => console.error('Discord messages failed:', e.message));
 	return result;
 }
 
 async function handle(event: Interaction): Promise<object> {
-	const { channel, member, data } = event;
-	if (!channel || !member || !data) return say('This only works in a channel of a server.');
+	const { member, data } = event;
+	if (!event.channel || !member || !data) return say('This only works in a channel of a server.');
 	const { user } = member;
-	const who = { provider: 'discord' as const, subject: user.id, name: user.username.slice(0, 80), avatar: avatarName(user.avatar) };
+	// From here on both are encrypted, the way the database has them.
+	const channel = { id: seal(event.channel.id), name: seal((event.channel.name ?? 'channel').slice(0, 100)) };
+	const who = { provider: 'discord' as const, subject: seal(user.id), name: seal(user.username.slice(0, 80)), avatar: sealIf(avatarName(user.avatar)) };
 	const [command] = data.options ?? [];
 	const options = Object.fromEntries((command?.options ?? []).map((o) => [o.name, String(o.value ?? '')]));
 	const manager = (BigInt(member.permissions) & (MANAGE_CHANNELS | 8n)) !== 0n;
@@ -205,7 +208,7 @@ async function handle(event: Interaction): Promise<object> {
 				await updateBoards(channel.id, true);
 				const [row] = await query<{ message: string | null; blocked: boolean }>('SELECT message_id AS message, blocked FROM discord_channels WHERE channel_id = $1', [channel.id]);
 				if (!row?.message || row.blocked) throw new Problem('The group is ready, but I could not write here. Check that I may view this channel and send messages, then use the same command again.');
-				const link = `https://discord.com/channels/${event.guild_id}/${channel.id}/${row.message}`;
+				const link = `https://discord.com/channels/${event.guild_id}/${event.channel!.id}/${unseal(row.message)}`;
 				if (command.name === 'create' && present) return say(`This channel already has **${plain(present.name)}**, so nothing was created and its settings stay. Its message: ${link}\nTo start over use \`/raid-setup reset\`, or \`/raid-setup close\` to make another group here.`);
 				return say(`Ready. I keep this message up to date: ${link}\nTo choose reminders and permissions, open the group and log in with Discord.\n${TERMS.replace('joining', 'using this')}`);
 			});
@@ -238,7 +241,7 @@ async function handle(event: Interaction): Promise<object> {
 const ranked = (options: Record<string, string>) => [...new Set(RANKS.map((r) => options[r]).filter((j) => j && isJob(j)))];
 type Who = Parameters<typeof accountOf>[1];
 
-async function create(who: Who, options: Record<string, string>, channel: { id: string; name?: string }) {
+async function create(who: Who, options: Record<string, string>, channel: { id: string; name: string }) {
 	const timezone = zoneFrom(options.timezone);
 	const { name, size, minutes, perWeek } = checked({ ...options, minutes: options.length, perWeekMin: options.raids, perWeekMax: options.raids }, (f) => ({
 		name: f.text('name', 'group name', 60),

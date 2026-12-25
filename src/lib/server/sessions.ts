@@ -47,6 +47,7 @@ export async function ensureSession(event: RequestEvent): Promise<string> {
 	return id;
 }
 
+/** Everything but the provider is encrypted, see seal.ts. */
 export interface Identity { provider: 'discord' | 'google'; subject: string; name: string | null; avatar: string | null }
 
 /** The account of someone at Discord or Google. With `create` they get one if they have none. Their name and picture are brought up to date. */

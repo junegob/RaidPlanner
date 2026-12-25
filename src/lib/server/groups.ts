@@ -7,6 +7,7 @@ import { query, transaction, type Query } from './db.ts';
 import { clearAttempts, countAttempt, isBlocked } from './limits.ts';
 import { randomText, verifyPassword } from './passwords.ts';
 import { RAID_EXTRAS } from './raid-extras.ts';
+import { unseal } from './seal.ts';
 import { ensureSession } from './sessions.ts';
 import { canLogIn } from './oauth.ts';
 
@@ -200,7 +201,7 @@ export const TOO_MANY = 'Too many wrong passwords. Wait 15 minutes and try again
 /** Groups and logins that nobody used for six months, and accounts for two years. An account keeps the groups it leads. */
 /** The name of the group's Discord channel, for telling people who can see them there. */
 export const getChannel = async (groupId: string) =>
-	(await query<{ name: string }>('SELECT channel_name AS name FROM discord_channels WHERE group_id = $1', [groupId]))[0]?.name ?? null;
+	unseal((await query<{ name: string }>('SELECT channel_name AS name FROM discord_channels WHERE group_id = $1', [groupId]))[0]?.name);
 
 export async function purge() {
 	await query("DELETE FROM accounts WHERE last_seen_at < now() - interval '2 years'");
