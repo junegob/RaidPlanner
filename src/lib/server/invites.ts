@@ -6,7 +6,7 @@ const MAX_OPEN = 50;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** Returns the new tokens, which are only stored as hashes, or null when too many are still unused. */
-export async function createInvites(groupId: string, count: number) {
+export async function createInvites(groupId: string, count: number, days = INVITE_DAYS) {
 	const tokens = Array.from({ length: count }, () => randomBytes(16).toString('base64url'));
 	return transaction(async (query) => {
 		await query('SELECT 1 FROM groups WHERE id = $1 FOR UPDATE', [groupId]);
@@ -14,7 +14,7 @@ export async function createInvites(groupId: string, count: number) {
 		if (open + count > MAX_OPEN) return null;
 		await query(
 			`INSERT INTO invites (token_hash, group_id, expires_at) SELECT unnest($1::text[]), $2, now() + make_interval(days => $3)`,
-			[tokens.map(hash), groupId, INVITE_DAYS]
+			[tokens.map(hash), groupId, days]
 		);
 		return tokens;
 	});

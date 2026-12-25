@@ -12,7 +12,7 @@ export const load = (async (event) => {
 	const group = await findGroup(event.params.code);
 	// Someone who is already in should not use up an invite.
 	if (await isMember(event, group.id)) enter(group.code);
-	return { name: group.name, hasPassword: !!group.join_hash };
+	return { name: group.name, code: group.code, hasPassword: !!group.join_hash };
 }) satisfies PageServerLoad;
 
 async function read(event: RequestEvent) {

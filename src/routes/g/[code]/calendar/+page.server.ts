@@ -1,6 +1,7 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { CALENDAR_WEEKS, MOVE_DAYS, raidDates } from '#lib/calendar.ts';
 import { query } from '#lib/server/db.ts';
+import { announce, when } from '#lib/server/discord/posts.ts';
 import { getHead, getPlayers, getRaids, requireAccess, requirePermission, type Group } from '#lib/server/groups.ts';
 import { fromLocalInput, isFree, isTimezone } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -61,6 +62,7 @@ export const actions = {
 		const found = await readDate(event, group);
 		if (!found) return gone();
 		await setChange(found.raid.id, found.date.week, null);
+		announce(group, `**Raid cancelled**\n${when(found.date.instant)} does not take place. The other weeks stay.`);
 		return { done: 'This date is cancelled. The weekly raid stays.' };
 	},
 	restore: async (event) => {
@@ -68,6 +70,7 @@ export const actions = {
 		const found = await readDate(event, group);
 		if (!found) return gone();
 		await query('DELETE FROM raid_changes WHERE raid_id = $1 AND week = $2', [found.raid.id, found.date.week]);
+		announce(group, `**Raid back at its usual time**\n${when(found.date.planned)}`);
 		return { done: 'Back to the usual time.' };
 	},
 	move: async (event) => {
@@ -86,6 +89,7 @@ export const actions = {
 		if (clash) return fail(409, { problem: 'This group already has a raid at that time.' });
 		if (to === date.planned) await query('DELETE FROM raid_changes WHERE raid_id = $1 AND week = $2', [raid.id, date.week]);
 		else await setChange(raid.id, date.week, to);
+		announce(group, `**Raid moved**\nFrom ${when(date.planned)} to ${when(to)}. Only this date changes.`);
 		return { done: 'Raid moved. Only this date changes.' };
 	}
 } satisfies Actions;

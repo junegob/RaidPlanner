@@ -2,7 +2,7 @@ import { FILE_WEEKS, raidDates, type RaidChange, type RaidDate } from '#lib/cale
 import { jobName } from '#lib/jobs.ts';
 import type { Pick } from '#lib/planner.ts';
 import { query } from './db.ts';
-import { RAID_EXTRAS } from './groups.ts';
+import { RAID_EXTRAS } from './raid-extras.ts';
 import type { CalendarEvent } from './ics.ts';
 
 export interface MyDate extends RaidDate { key: string; code: string; group: string; minutes: number; job: string | null }

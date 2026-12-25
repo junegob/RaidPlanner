@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { RequestEvent } from '@sveltejs/kit';
-import { query, transaction } from './db.ts';
+import { query, transaction, type Query } from './db.ts';
 
 const COOKIE = 'raid_planner_session';
 const HALF_YEAR = 180 * 86_400;
@@ -9,7 +9,7 @@ export const COOKIE_PATH = '/raid-tools/raid-planner'; // the same as `paths.bas
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 /** The session that holds the groups of an account. See migrations/005_accounts.sql. */
-const sessionOf = (account: string) => `account:${account}`;
+export const sessionOf = (account: string) => `account:${account}`;
 
 export const cookieOptions = (event: RequestEvent, maxAge = HALF_YEAR) => ({
 	path: COOKIE_PATH,
@@ -49,33 +49,43 @@ export async function ensureSession(event: RequestEvent): Promise<string> {
 
 export interface Identity { provider: 'discord' | 'google'; subject: string; name: string | null; avatar: string | null }
 
+/** The account of someone at Discord or Google. With `create` they get one if they have none. Their name and picture are brought up to date. */
+export async function accountOf(query: Query, { provider, subject, name, avatar }: Identity, create: boolean): Promise<string | null> {
+	// Two requests of the same person at the same moment wait for each other.
+	if (create) await query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${provider}:${subject}`]);
+	const [known] = await query<{ account_id: string }>('SELECT account_id FROM identities WHERE provider = $1 AND subject = $2', [provider, subject]);
+	if (known) {
+		await query('UPDATE identities SET name = $3, avatar = $4 WHERE provider = $1 AND subject = $2 AND (name, avatar) IS DISTINCT FROM ($3::text, $4::text)', [provider, subject, name, avatar]);
+		await query("UPDATE accounts SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '1 day'", [known.account_id]);
+		return known.account_id;
+	}
+	if (!create) return null;
+	const [{ id }] = await query<{ id: string }>('INSERT INTO accounts DEFAULT VALUES RETURNING id');
+	await query('INSERT INTO sessions (id_hash, account_id) VALUES ($1, $2)', [sessionOf(id), id]);
+	await query('INSERT INTO identities (provider, subject, account_id, name, avatar) VALUES ($1, $2, $3, $4, $5)', [provider, subject, id, name, avatar]);
+	return id;
+}
+
 /**
  * Logs this browser in, and makes the account if there is none yet. The groups this browser was in
  * move to the account. Someone who is logged in already connects a second way to log in instead:
- * false means that one belongs to another account.
+ * it can be `taken` by another account, or `different` from the one of that site that is connected.
+ * Logging in again at the same site brings the name and picture up to date.
  */
-export async function logIn(event: RequestEvent, { provider, subject, name, avatar }: Identity): Promise<boolean> {
+export async function logIn(event: RequestEvent, who: Identity): Promise<'done' | 'taken' | 'different'> {
 	const current = event.locals.account;
 	const token = randomBytes(32).toString('base64url');
-	const done = await transaction(async (query) => {
-		// Two logins of the same person at the same moment wait for each other.
-		await query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${provider}:${subject}`]);
-		const [known] = await query<{ account_id: string }>('SELECT account_id FROM identities WHERE provider = $1 AND subject = $2', [provider, subject]);
-		if (current && known && known.account_id !== current) return false;
-		let account = known?.account_id ?? current;
-		if (!account) {
-			[{ id: account }] = await query<{ id: string }>('INSERT INTO accounts DEFAULT VALUES RETURNING id');
-			await query('INSERT INTO sessions (id_hash, account_id) VALUES ($1, $2)', [sessionOf(account), account]);
-		}
-		if (known) await query('UPDATE identities SET name = $3, avatar = $4 WHERE provider = $1 AND subject = $2', [provider, subject, name, avatar]);
-		else {
+	const result = await transaction(async (query) => {
+		const found = await accountOf(query, who, !current);
+		if (current) {
+			if (found) return found === current ? 'done' : 'taken';
 			const added = await query(
-				'INSERT INTO identities (provider, subject, account_id, name, avatar) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (account_id, provider) DO NOTHING RETURNING 1',
-				[provider, subject, account, name, avatar]
+				'INSERT INTO identities (provider, subject, account_id, name, avatar) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING 1',
+				[who.provider, who.subject, current, who.name, who.avatar]
 			);
-			if (!added.length) return false;
+			return added.length ? 'done' : 'different';
 		}
-		if (current) return true;
+		const account = found!;
 		const browser = event.locals.session;
 		if (browser) {
 			await query(
@@ -89,10 +99,10 @@ export async function logIn(event: RequestEvent, { provider, subject, name, avat
 		}
 		await query('UPDATE accounts SET last_seen_at = now() WHERE id = $1', [account]);
 		await query('INSERT INTO sessions (id_hash, account_id) VALUES ($1, $2)', [hash(token), account]);
-		return true;
+		return 'done';
 	});
-	if (done && !current) event.cookies.set(COOKIE, token, cookieOptions(event));
-	return done;
+	if (result === 'done' && !current) event.cookies.set(COOKIE, token, cookieOptions(event));
+	return result;
 }
 
 export async function logOut(event: RequestEvent) {

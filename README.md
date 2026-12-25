@@ -8,6 +8,25 @@ A group also has a calendar with the real dates of its raids, notices, and a lis
 
 An account is optional. It uses Discord or Google, and also works in [Greed Sheet](https://github.com/junegob/greed-sheet): the groups and the sheet are then the same on every device.
 
+## Discord
+
+A group can have a channel in Discord. There the bot posts a reminder before each raid, which pings only the players in the lineup who connected Discord, and tells about changes to the schedule and new notices.
+
+| Command | What it does |
+| --- | --- |
+| `/raid-setup create`, `connect` | Make a group for this channel, or use one you lead. Safe to repeat. |
+| `/raid-setup reset` | Remove all players and raids, only for leaders |
+| `/raid-setup close` | Stop using this channel |
+| `/raid join` | Join with a character name and jobs, without a password |
+| `/raid jobs`, `free`, `busy`, `hours` | Your jobs, weekly times and time zone |
+| `/raid dates` | The next raids and lineup |
+
+`/raid-setup` needs the Manage Channels permission. It posts one message about the group, with its players and next raids, and the bot keeps editing that message, also after changes on the website. All answers to commands are visible only to whoever used them, except `close`.
+
+The Join button in that message gives a link to the website that works once. Whoever can see the channel can join the group.
+
+Discord sends commands to `/discord`, signed; there is no permanent connection, and the bot cannot read messages. The code is in `src/lib/server/discord`. When it starts, the app registers the commands and its own address, so the token is all it needs.
+
 ## Gear
 
 Players with an account can share their Greed Sheet with a group. The Gear page then shows who gets each drop, for the job they play in that group. By default it goes to whoever has the fewest raid pieces and upgrades; a leader can set an order instead. Raid Planner never changes a sheet: players tick off what they got in Greed Sheet.
@@ -69,11 +88,12 @@ CI runs the browser tests against a real Postgres 17.
 | `ORIGIN` | Public address, for example `https://junegob.eu` |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Login with Discord. Without them it is hidden. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The same for Google. Without either, there are no accounts and no gear page. |
+| `DISCORD_BOT_TOKEN` | The Discord bot. Without it the bot is hidden. It needs the login with Discord too. |
 | `BODY_SIZE_LIMIT` | `11M`, so that a logo and a picture fit in one upload |
 | `ADDRESS_HEADER` | Header with the visitor's address, used only in memory to limit password guesses |
 | `DB_POOL_MAX` | Database connections, 5 by default |
 
-Run one copy only: limits on password guesses are counted in memory.
+Run one copy only: limits on password guesses and commands are counted in memory.
 
 ## Release
 

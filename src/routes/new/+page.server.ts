@@ -1,9 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { query } from '#lib/server/db.ts';
-import { clientAddress, remember } from '#lib/server/groups.ts';
+import { clientAddress, insertGroup } from '#lib/server/groups.ts';
 import { countAttempt, isBlocked } from '#lib/server/limits.ts';
-import { hashPassword, randomText } from '#lib/server/passwords.ts';
+import { hashPassword } from '#lib/server/passwords.ts';
+import { ensureSession } from '#lib/server/sessions.ts';
 import { Form, RAID_MINUTES } from '#lib/server/validate.ts';
 import { ZONES } from '#lib/server/zones.ts';
 import type { Actions } from './$types';
@@ -28,14 +28,8 @@ export const actions = {
 		countAttempt(own, 3_600_000);
 		countAttempt('create', 3_600_000);
 
-		const code = randomText(10);
 		const [joinHash, leaderHash] = await Promise.all([join ? hashPassword(join) : null, hashPassword(leader)]);
-		const [{ id }] = await query<{ id: string }>(
-			`INSERT INTO groups (code, name, size, raid_minutes, raids_per_week_min, raids_per_week, timezone, join_hash, leader_hash)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			[code, name, size, minutes, perWeek.min, perWeek.max, timezone, joinHash, leaderHash]
-		);
-		await remember(event, id, { leader: true });
+		const { code } = await insertGroup(await ensureSession(event), { name, size, minutes, perWeek, timezone, joinHash, leaderHash });
 		redirect(303, resolve('/g/[code]', { code }));
 	}
 } satisfies Actions;

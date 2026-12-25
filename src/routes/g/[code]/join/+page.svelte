@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	let { data, form } = $props();
 
 	// The secret part of an invite link comes after the #, which browsers never send to the server.
@@ -54,6 +55,7 @@
 		{:else}
 			<p>You need an invite link to join this group. Ask your leader for one.</p>
 		{/if}
+		{#if view !== 'invite' && data.account.available && !data.account.signedIn}<p class="hint">Joined with your account or in Discord? <a href="{resolve('/account')}?to={encodeURIComponent(resolve('/g/[code]', { code: data.code }))}">Log in</a></p>{/if}
 		<div class="others">
 			{#if view !== 'player'}<button onclick={() => (chosen = 'player')}>I'm already a player here</button>{/if}
 			{#if !data.hasPassword && view !== 'leader'}<button onclick={() => (chosen = 'leader')}>I'm a leader</button>{/if}

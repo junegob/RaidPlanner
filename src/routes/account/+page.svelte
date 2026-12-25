@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import { resolve } from '$app/paths';
+	import Icon from '#lib/components/Icon.svelte';
 	import LoginButton from '#lib/components/LoginButton.svelte';
 	let { data, form } = $props();
 	const several = $derived(data.logins.filter((l) => l.connected).length > 1);
@@ -18,6 +20,7 @@
 				<li>
 					{#if l.id === 'discord' && data.account.avatar}<Avatar avatar={data.account.avatar} size={40} />{/if}
 					<span class="who"><strong>{l.name}</strong>{#if l.connected}<small>{l.user ?? 'Connected'}</small>{/if}</span>
+					{#if l.id === 'discord' && l.connected}<a class="button icon quiet" href={resolve('/account/login/[provider]', { provider: 'discord' })} data-sveltekit-reload data-sveltekit-preload-data="off" title="Update name and picture" aria-label="Update name and picture"><Icon name="refresh" /></a>{/if}
 					{#if !l.connected}<LoginButton provider={l.id} name={l.name} connect />
 					{:else if several}<form method="POST" action="?/disconnect" use:enhance><input type="hidden" name="provider" value={l.id} /><button class="quiet">Disconnect</button></form>{/if}
 				</li>

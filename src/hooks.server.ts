@@ -1,4 +1,8 @@
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { startBot } from '#lib/server/discord/api.ts';
+import { updateBoards } from '#lib/server/discord/board.ts';
+import { COMMANDS } from '#lib/server/discord/commands.ts';
+import { startReminders } from '#lib/server/discord/posts.ts';
 import { purge } from '#lib/server/groups.ts';
 import { readSession } from '#lib/server/sessions.ts';
 
@@ -6,6 +10,8 @@ export const init: ServerInit = () => {
 	const run = () => purge().catch((e) => console.error('Clean-up failed:', e.message));
 	run();
 	setInterval(run, 86_400_000).unref();
+	void startBot(COMMANDS);
+	startReminders(() => updateBoards(), process.env.TEST_ONLY_OAUTH_URL ? 1000 : undefined);
 };
 
 export const handle: Handle = async ({ event, resolve }) => {

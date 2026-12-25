@@ -1,9 +1,10 @@
 import { fail } from '@sveltejs/kit';
 import { transaction, query } from '#lib/server/db.ts';
+import { announce, lineup, when } from '#lib/server/discord/posts.ts';
 import { getConflicts, getHead, getPlayers, getRaids, requireAccess, requirePermission } from '#lib/server/groups.ts';
 import { cachedPlan } from '#lib/server/plan-cache.ts';
 import { lineupProblem, overlaps, raidHealth, type Pick } from '#lib/planner.ts';
-import { nextMonday, occurrence } from '#lib/time.ts';
+import { describeWeekMinute, nextMonday, occurrence } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load = (async (event) => {
@@ -91,12 +92,19 @@ export const actions = {
 			}
 			return null;
 		});
-		return problem ? fail(409, { problem }) : { done: raids.length > 1 ? 'Raids confirmed.' : 'Raid confirmed.' };
+		if (problem) return fail(409, { problem });
+		announce(group, async () => {
+			const monday = nextMonday(Date.now(), group.timezone);
+			const parts = await Promise.all(raids.map(async (r) => `**Raid confirmed**\nEvery week, first on ${when([-1, 0].map((w) => occurrence(monday, r.start, group.timezone, w)).find((t) => t > Date.now())!)}\n${(await lineup(r.picks, false)).text}`));
+			return parts.join('\n\n');
+		});
+		return { done: raids.length > 1 ? 'Raids confirmed.' : 'Raid confirmed.' };
 	},
 	cancel: async (event) => {
 		const { group } = await requirePermission(event, 'lineup');
 		const id = String((await event.request.formData()).get('id'));
-		await query('DELETE FROM raids WHERE id::text = $1 AND group_id = $2', [id, group.id]);
+		const [gone] = await query<{ start: number }>('DELETE FROM raids WHERE id::text = $1 AND group_id = $2 RETURNING start_minute AS start', [id, group.id]);
+		if (gone) announce(group, `**Raid removed**\nThe weekly raid on ${describeWeekMinute(gone.start)} (${group.timezone}) is off the schedule.`);
 		return { done: 'Raid removed from the schedule.' };
 	}
 } satisfies Actions;

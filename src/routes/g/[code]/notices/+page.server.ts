@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { query, transaction } from '#lib/server/db.ts';
+import { announce, plain } from '#lib/server/discord/posts.ts';
 import { getHead, requireAccess, requirePermission } from '#lib/server/groups.ts';
 import { Form } from '#lib/server/validate.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -40,6 +41,10 @@ export const actions = {
 			return true;
 		});
 		if (!posted) return fail(409, { problem: `A group can have up to ${MAX_NOTICES} notices. Delete old ones first.` });
+		announce(group, async () => {
+			const [author] = await query<{ name: string }>('SELECT name FROM players WHERE id = $1', [playerId]);
+			return `**Notice${author ? ` from ${plain(author.name)}` : ''}**\n${plain(body)}`;
+		});
 		await markSeen(session, group.id); // your own notice is not news to you
 		return { done: 'Notice posted.' };
 	},

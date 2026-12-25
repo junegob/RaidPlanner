@@ -18,7 +18,9 @@ export const load = (async (event) => {
 		 WHERE m.session_hash = $1 AND g.id <> $2 ORDER BY g.last_used_at DESC`,
 		[session, group.id]
 	);
+	const [mine] = playerId ? await query<{ ping: boolean }>('SELECT ping FROM players WHERE id = $1', [playerId]) : [];
 	return {
+		ping: (await canPing(event.locals.account, group.id)) ? (mine?.ping ?? true) : null,
 		group: { code: group.code, name: group.name },
 		me: me ? { name: me.name, timezone: me.timezone, jobs: me.jobs, free: me.free, lockedJob: me.lockedJob } : null,
 		players: players.map(({ id, name }) => ({ id, name })),
@@ -27,6 +29,12 @@ export const load = (async (event) => {
 		zones: ZONES
 	};
 }) satisfies PageServerLoad;
+
+/** Whether the bot can ping this person here. */
+async function canPing(account: string | null, group: string) {
+	if (!account) return false;
+	return (await query("SELECT 1 FROM discord_channels d JOIN identities i ON i.account_id = $1 AND i.provider = 'discord' WHERE d.group_id = $2", [account, group])).length > 0;
+}
 
 const isNameTaken = (e: unknown) => (e as { code?: string }).code === '23505';
 
@@ -41,9 +49,10 @@ export const actions = {
 		const free = form.free();
 		const password = playerId ? '' : form.password('password', 'password', 6);
 		if (form.problem) return fail(400, { problem: form.problem });
+		const ping = data.has('has-ping') ? data.get('ping') === 'on' : null; // only when the page showed the choice
 		try {
 			if (playerId) {
-				await query('UPDATE players SET name = $1, timezone = $2, jobs = $3, free = $4 WHERE id = $5', [name, timezone, jobs, free, playerId]);
+				await query('UPDATE players SET name = $1, timezone = $2, jobs = $3, free = $4, ping = coalesce($6, ping) WHERE id = $5', [name, timezone, jobs, free, playerId, ping]);
 			} else {
 				const hash = await hashPassword(password);
 				const id = await transaction(async (query) => {

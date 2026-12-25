@@ -41,8 +41,8 @@
 		};
 	};
 
-	const sections = { players: 'Players', joining: 'Joining', page: 'Group page', raids: 'Raids', leader: 'Leader password', end: 'Pause or delete' };
-	let section = $state<keyof typeof sections>('players');
+	const sections: Record<string, string> = $derived({ players: 'Players', joining: 'Joining', ...(data.leader?.discord ? { discord: 'Discord' } : {}), page: 'Group page', raids: 'Raids', leader: 'Leader password', end: 'Pause or delete' });
+	let section = $state('players');
 </script>
 
 <svelte:head><title>Manage {data.name} – Raid Planner</title><meta name="robots" content="noindex" /></svelte:head>
@@ -69,7 +69,7 @@
 {:else}
 <div class="split">
 	<div class="sections" role="group" aria-label="Settings">
-		{#each Object.entries(sections) as [id, name] (id)}<button aria-pressed={section === id} onclick={() => (section = id as keyof typeof sections)}>{name}</button>{/each}
+		{#each Object.entries(sections) as [id, name] (id)}<button aria-pressed={section === id} onclick={() => (section = id)}>{name}</button>{/each}
 	</div>
 	<div class="panel">
 	<section class="card" hidden={section !== 'players'}>
@@ -175,6 +175,30 @@
 		{@render message('joinPassword')}
 	</section>
 
+	{#if l.discord}
+		<section class="card" hidden={section !== 'discord'}>
+			<h2>Discord</h2>
+			{#if l.discord.channel}
+				<p class="hint">The bot keeps a message about the group up to date, and posts reminders, schedule changes and notices in <strong>#{l.discord.channel.name}</strong>.</p>
+				{#if l.discord.channel.blocked}<p class="notice error">The bot may not write there any more. Give it View Channel and Send Messages in that channel, then use <code>/raid-setup connect</code> there again.</p>{/if}
+				<form method="POST" action="?/remind" class="actions" onchange={(e) => e.currentTarget.requestSubmit()} use:enhance={save}>
+					<label class="inline">Reminder <select name="minutes" value={String(l.discord.channel.remind ?? 0)}>
+						<option value="30">30 minutes before</option><option value="60">1 hour before</option><option value="120">2 hours before</option><option value="1440">1 day before</option><option value="0">None</option>
+					</select></label>
+				</form>
+				<form method="POST" action="?/disconnect" class="stop" use:enhance={ask('Stop posting in this channel? The group itself stays.')}><button>Disconnect</button></form>
+			{:else}
+				<ol class="steps">
+					{#if !l.discord.loggedIn}<li><span>So that the bot knows you lead this group:</span> <a class="button" href={resolve('/account')}>Log in with Discord</a></li>{/if}
+					<li><span>Add the bot to your server:</span> <a class="button primary" href={l.discord.add} target="_blank" rel="noopener noreferrer">Add to Discord</a></li>
+					<li><span>In the channel for this group, use <code>/raid-setup connect</code>.</span></li>
+				</ol>
+				<p class="hint">Everyone who can see that channel can join the group there, without a password.</p>
+			{/if}
+			{@render message('discord')}
+		</section>
+	{/if}
+
 	<section class="card" hidden={section !== 'leader'}>
 		<h2>Leader password</h2>
 		<form method="POST" action="?/leaderPassword" class="form" use:enhance>
@@ -217,6 +241,12 @@
 	h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 	.icons { display: flex; flex-wrap: wrap; gap: 4px; }
 	.hint { margin-bottom: 12px; }
+	.stop { margin-top: 14px; }
+	.steps { counter-reset: step; margin-bottom: 14px; }
+	.steps li { counter-increment: step; min-height: 60px; }
+	.steps li:first-child { border-top: 0; }
+	.steps li::before { content: counter(step); color: var(--muted); }
+	.steps span { flex: 1 1 200px; }
 	.second { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 	section > h3 + .hint { margin-top: 2px; }
 	section > form + .message, .links + .message { margin-top: 12px; }

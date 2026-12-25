@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import IconButton from './IconButton.svelte';
-	import { DAYS, SLOTS, SLOTS_PER_DAY, hhmm } from '#lib/time.ts';
+	import { DAYS, SLOTS, SLOTS_PER_DAY, hhmm, markFree } from '#lib/time.ts';
 
 	let { free = $bindable() }: { free: string } = $props();
 	let painting = $state<'0' | '1' | null>(null);
@@ -29,14 +29,7 @@
 	}
 	function range(value: '0' | '1') {
 		if (!days.includes(true)) return void (message = 'Choose one or more days first.');
-		const start = minutes(from) / 30;
-		let end = minutes(to) / 30;
-		if (end <= start) end += SLOTS_PER_DAY;
-		const slots = [...free];
-		days.forEach((on, d) => {
-			if (on) for (let s = start; s < end; s++) slots[(d * SLOTS_PER_DAY + s) % SLOTS] = value;
-		});
-		free = slots.join('');
+		free = markFree(free, days.flatMap((on, d) => (on ? [d] : [])), minutes(from), minutes(to), value === '1');
 		message = `${value === '1' ? 'Added' : 'Removed'} ${from}–${to} on ${DAYS.filter((_, d) => days[d]).join(', ')}.`;
 	}
 	function key(e: KeyboardEvent, slot: number) {

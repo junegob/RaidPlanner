@@ -1,5 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { sign } from 'node:crypto';
 import sharp from 'sharp';
+import { DAYS } from '../../src/lib/time.ts';
+import { key } from './discord-key.js';
 
 const problems: string[] = [];
 function watch(page: Page) {
@@ -183,7 +186,7 @@ test('the leader can dress up, pause and delete the group', async ({ page }, inf
 	page.on('dialog', (d) => d.accept());
 	await show(page, 'Players');
 	await page.getByRole('button', { name: 'Reset password' }).click();
-	const code = await page.locator('code').innerText();
+	const code = await page.getByText('New password for').locator('code').innerText();
 	await page.goto(url);
 	await expect(page.locator('.picture')).toBeVisible();
 	await expect(page.getByText('1–2× 3 hours a week')).toBeVisible();
@@ -667,4 +670,178 @@ test('a picture that Discord no longer has is replaced by an icon', async ({ pag
 	await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
 	await expect(page.locator('img[src*="/account/avatar"]')).toHaveCount(0);
 	expect(await (await page.request.get(SHEET)).json()).toMatchObject({ avatar: null });
+});
+
+test('the name and picture from Discord can be updated', async ({ page }, info) => {
+	const be = (person: string) => page.context().addCookies([{ name: 'person', value: person, domain: 'localhost', path: '/' }]);
+	const update = page.getByRole('link', { name: 'Update name and picture' });
+	const me = `kim-${info.testId}`;
+	await page.goto('/raid-tools/raid-planner/account');
+	await logInAs(page, me);
+	await expect(page.getByRole('main').getByText(me, { exact: true })).toBeVisible();
+	await be(`${me}_new`);
+	await update.click();
+	await expect(page.getByRole('main').getByText(`${me}_new`, { exact: true })).toBeVisible();
+	await expect(page.getByRole('main').locator(`img[src$="?v=${'b'.repeat(32)}"]`)).toBeVisible();
+	// Someone else's Discord in the same browser changes nothing.
+	await be(`lee-${info.testId}`);
+	await update.click();
+	await expect(page.getByText('Nothing was changed.')).toBeVisible();
+	await expect(page.getByRole('main').getByText(`${me}_new`, { exact: true })).toBeVisible();
+	if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${info.project.name}.png` });
+});
+
+test('a group lives in Discord', async ({ page, browser }, info) => {
+	const channel = `raids-${info.testId}`;
+	const send = async (body: object, signature?: string) => {
+		const data = JSON.stringify(body);
+		const timestamp = String(Math.floor(Date.now() / 1000));
+		return page.request.post('/raid-tools/raid-planner/discord', {
+			data: Buffer.from(data),
+			headers: { 'content-type': 'application/json', 'x-signature-timestamp': timestamp, 'x-signature-ed25519': signature ?? sign(null, Buffer.from(timestamp + data), key).toString('hex') }
+		});
+	};
+	const as = (who: string, permissions: string) => ({ channel: { id: channel, name: 'raids' }, app_permissions: '3072', member: { user: { id: `${who}-${info.testId}`, username: who, avatar: null }, permissions } });
+	const use = async (who: string, command: string, name: string, options: Record<string, string | number> = {}, more: object = {}) => {
+		const list = Object.entries(options).map(([name, value]) => ({ name, value }));
+		return (await (await send({ type: 2, ...as(who, who === 'boss' ? '16' : '0'), data: { name: command, options: [{ name, options: list }] }, ...more })).json()).data;
+	};
+	const posts = async (): Promise<{ id: string; content: string; components: { components: { url?: string }[] }[]; allowed_mentions: { users: string[] } }[]> => (await page.request.get(`http://localhost:4198/posts/${channel}`)).json();
+	const lastPost = () => expect.poll(async () => (await posts()).at(-1)?.content ?? '');
+
+	// Only Discord can use this address.
+	expect((await send({ type: 1 }, '0'.repeat(128))).status()).toBe(401);
+	expect(await (await send({ type: 1 })).json()).toEqual({ type: 1 });
+
+	// Create a group, but only as someone who manages the channel and where the bot can write.
+	const group = { name: 'Dawn *Party*', size: 4, length: 120, raids: 1, timezone: 'UTC' };
+	expect((await use('mia', 'raid-setup', 'create', group)).content).toContain('Manage Channels');
+	expect((await use('mia', 'raid', 'dates')).content).toContain('no group yet');
+	expect((await use('boss', 'raid-setup', 'create', group, { app_permissions: '0' })).content).toContain('not allowed to write');
+	expect((await use('boss', 'raid-setup', 'create', { ...group, timezone: 'Nowhere' })).content).toContain('time zone from the list');
+	const made = await use('boss', 'raid-setup', 'create', group);
+	expect(made.flags).toBe(68); // the answer is private, the message about the group is not
+	const board = async () => (await posts())[0].content;
+	expect(await board()).toContain('**Dawn \\*Party\\***');
+	expect(await board()).toContain('**Players: 0 of 4**');
+	const url: string = (await posts())[0].components[0].components[1].url!;
+
+	// Doing it again changes nothing, but brings a deleted message back.
+	expect((await use('boss', 'raid-setup', 'create', { ...group, name: 'Other' })).content).toContain('nothing was created');
+	expect(await posts()).toHaveLength(1);
+	const first = (await posts())[0].id;
+	await page.request.delete(`http://localhost:4198/posts/${first}`);
+	await use('boss', 'raid-setup', 'create', group);
+	expect((await posts()).map((p) => p.content.includes('Dawn') && p.id !== first)).toEqual([true]);
+
+	// Everyone joins and says when they can: one slot in about two hours, where a raid just fits.
+	expect((await use('mia', 'raid', 'free', { day: 'Tuesday', from: '19:00', to: '23:00' })).content).toContain('/raid join');
+	const start = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000 + 5_400_000);
+	const clock = (d: Date) => d.toISOString().slice(11, 16);
+	const slot = { day: DAYS[(start.getUTCDay() + 6) % 7], from: clock(start), to: clock(new Date(start.getTime() + 7_200_000)) };
+	for (const [who, character, first] of [['boss', 'Boss', 'PLD'], ['mia', 'Mia', 'WHM'], ['sam', 'Sam', 'SAM'], ['rei', 'Rei @everyone', 'RDM']]) {
+		expect((await use(who, 'raid', 'join', { character, first })).content).toContain('You are in');
+		expect((await use(who, 'raid', 'free', slot)).content).toContain(`${slot.day} ${slot.from}–${slot.to}`);
+	}
+	expect((await use('mia', 'raid', 'join', { character: 'Mia 2', first: 'WHM' })).content).toContain('already in as Mia');
+	expect((await use('mia', 'raid', 'jobs', { first: 'WHM', second: 'SCH', third: 'WHM' })).content).toBe('Your jobs: White Mage, Scholar.');
+	await expect.poll(board).toContain('**Players: 4**');
+	await expect.poll(board).toContain('Mia: White Mage, Scholar\n');
+	expect(await posts()).toHaveLength(1);
+	expect((await use('mia', 'raid', 'busy', { day: slot.day, from: 'soon', to: '20:00' })).content).toContain('half hours');
+	expect((await use('mia', 'raid', 'hours')).content).toContain('Time zone: UTC');
+	const typing = { type: 4, ...as('mia', '0'), data: { name: 'raid', options: [{ name: 'hours', options: [{ name: 'timezone', value: 'new york', focused: true }] }] } };
+	expect((await (await send(typing)).json()).data.choices).toEqual([{ name: 'America/New_York', value: 'America/New_York' }]);
+
+	// The Join button: a link that works once, and none for people who are in.
+	const press = async (who: string) => (await (await send({ type: 3, ...as(who, '0'), data: { custom_id: 'join' } })).json()).data;
+	expect((await press('mia')).content).toContain('already in');
+	const link = /<(http[^>]+#invite=[^>]+)>/.exec((await press('guest')).content)![1];
+	const guest = watch(await (await browser.newContext({ extraHTTPHeaders: { 'x-test-address': `guest-${info.testId}` } })).newPage());
+	await guest.goto(link);
+	await guest.getByRole('button', { name: 'Join group' }).click();
+	await expect(guest.getByRole('heading', { level: 1, name: 'Dawn *Party*' })).toBeVisible();
+	await guest.context().close();
+
+	// Their Discord login leads the group on the website too.
+	await page.goto(url);
+	await page.getByRole('main').getByRole('link', { name: 'Log in' }).click();
+	await logInAs(page, `boss-${info.testId}`);
+	await expect(page.getByRole('heading', { level: 1, name: 'Dawn *Party*' })).toBeVisible();
+	await page.goto(`${url}/manage`);
+	await page.getByRole('button', { name: 'Discord', exact: true }).click();
+	await expect(page.getByText('#raids')).toBeVisible();
+	await page.getByLabel('Reminder').selectOption('1440');
+	await expect(page.getByText('Reminder saved.')).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/discord-${info.project.name}.png`, fullPage: true });
+	await page.goto(`${url}/me`);
+	await expect(page.getByLabel('Ping me on Discord')).toBeChecked();
+	await page.getByLabel('Ping me on Discord').uncheck();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await page.goto(`${url}/me`);
+	await expect(page.getByLabel('Ping me on Discord')).not.toBeChecked();
+
+	// Confirming posts the lineup without pings, and the reminder pings once, only who wants it.
+	await page.goto(url);
+	await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+	await expect(page.getByText('Confirmed', { exact: true })).toBeVisible();
+	const reminder = async () => (await posts()).filter((p) => p.content.startsWith('**Raid <t:'));
+	await expect.poll(async () => (await reminder()).length).toBe(1);
+	const [reminded] = await reminder();
+	expect(reminded.content).toContain(`<t:${start.getTime() / 1000}:F>, 2 hours`);
+	expect(reminded.content).toContain('Rei \\@everyone');
+	expect([...reminded.allowed_mentions.users].sort()).toEqual(['mia', 'rei', 'sam'].map((w) => `${w}-${info.testId}`));
+	await expect.poll(async () => (await posts()).find((p) => p.content.includes('Raid confirmed'))?.allowed_mentions.users).toEqual([]);
+	await expect.poll(board).toContain(`**Next raids**\n<t:${start.getTime() / 1000}:F>`);
+	expect((await use('mia', 'raid', 'dates')).content).toContain('Paladin: Boss');
+
+	// Changes and notices.
+	await tab(page, 'Notices');
+	await page.getByLabel('New notice').fill('**Food** https://example.org/a_b @here');
+	await page.getByRole('button', { name: 'Post' }).click();
+	await lastPost().toBe('**Notice from Boss**\n\\*\\*Food\\*\\* <https://example.org/a_b> \\@here');
+	await page.waitForTimeout(2500);
+	expect(await reminder()).toHaveLength(1);
+
+	// Starting over is only for leaders, and only after a second click.
+	expect((await use('mia', 'raid-setup', 'reset', {}, { member: { ...as('mia', '16').member } })).content).toContain('Only a leader');
+	const ask = await use('boss', 'raid-setup', 'reset');
+	const { custom_id } = ask.components[0].components[0];
+	const click = async (who: string) => (await (await send({ type: 3, ...as(who, '16'), data: { custom_id } })).json()).data.content;
+	expect(await board()).toContain('Mia');
+	expect(await click('mia')).toContain('Only a leader');
+	expect(await click('boss')).toContain('is empty again');
+	await expect.poll(board).toContain('Nobody yet.');
+	expect(await board()).toContain('None confirmed yet.');
+
+	// Another channel needs a group of one's own.
+	const other = { channel: { id: `blocked-${info.testId}`, name: 'other' } };
+	expect((await use('mia', 'raid-setup', 'connect', { group: url.split('/').at(-1)! }, { ...other, ...{ member: { ...as('mia', '16').member } } })).content).toContain('groups you lead');
+	expect((await use('boss', 'raid-setup', 'connect', { group: url.split('/').at(-1)! }, other)).content).toContain('could not write here');
+	await expect.poll(board).toContain('is closed in this channel');
+	expect((await use('mia', 'raid', 'dates')).content).toContain('no group yet'); // it moved away from the first one
+	await page.getByLabel('New notice').fill('Nobody reads this');
+	await page.getByRole('button', { name: 'Post' }).click();
+	await expect(page.getByText('Notice posted.')).toBeVisible();
+	await expect.poll(async () => {
+		await page.goto(`${url}/manage`);
+		await page.getByRole('button', { name: 'Discord', exact: true }).click();
+		return page.getByText('may not write there').count();
+	}).toBe(1);
+	// Back in the first channel, and closed there for everyone to see.
+	const again = await use('boss', 'raid-setup', 'connect', { group: url.split('/').at(-1)! });
+	expect(again.content).toContain('Ready.');
+	const closed = await use('boss', 'raid-setup', 'close');
+	expect([closed.flags, closed.content]).toEqual([undefined, expect.stringContaining('no longer posted here')]);
+	await expect.poll(async () => (await posts()).at(-1)!.content).toContain('is closed in this channel');
+	await use('boss', 'raid-setup', 'connect', { group: url.split('/').at(-1)! });
+	await page.reload();
+	await page.getByRole('button', { name: 'Discord', exact: true }).click();
+	page.on('dialog', (d) => d.accept());
+	await page.getByRole('button', { name: 'Disconnect' }).click();
+	await expect(page.getByText('no longer writes')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Add to Discord' })).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/discord-connect-${info.project.name}.png`, fullPage: true });
 });

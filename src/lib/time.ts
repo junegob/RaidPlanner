@@ -105,3 +105,26 @@ export function fromLocalInput(value: string, tz: string) {
 
 export const describeDate = (instant: number, tz: string) =>
 	new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric' }).format(instant);
+
+/** `free` with a period on some days set to free or not. A period that ends before it starts goes on after midnight. */
+export function markFree(free: string, days: number[], from: number, to: number, on: boolean) {
+	const start = from / STEP;
+	const end = to / STEP + (to <= from ? SLOTS_PER_DAY : 0);
+	const slots = [...free];
+	for (const day of days) for (let s = start; s < end; s++) slots[(day * SLOTS_PER_DAY + s) % SLOTS] = on ? '1' : '0';
+	return slots.join('');
+}
+
+/** Like "Tuesday 19:00–23:00", one period per line. */
+export function describeFree(free: string) {
+	if (!free.includes('0')) return 'Always';
+	const lines: string[] = [];
+	for (let s = 0; s < SLOTS; s++) {
+		if (free[s] !== '1' || free[(s + SLOTS - 1) % SLOTS] === '1') continue;
+		let end = s;
+		while (free[end % SLOTS] === '1') end++;
+		const last = (end * STEP) % WEEK_MINUTES;
+		lines.push(`${describeWeekMinute(s * STEP)}–${end - s > SLOTS_PER_DAY ? describeWeekMinute(last) : hhmm(last)}`);
+	}
+	return lines.join('\n');
+}

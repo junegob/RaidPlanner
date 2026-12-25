@@ -9,7 +9,8 @@ import type { Actions, PageServerLoad } from './$types';
 const PROBLEMS: Record<string, string> = {
 	cancelled: 'The login was cancelled.',
 	failed: 'That did not work. Try again.',
-	taken: 'That login already belongs to another account. Log out first to use it, or delete the other account to connect it here.'
+	taken: 'That login already belongs to another account. Log out first to use it, or delete the other account to connect it here.',
+	different: 'You are logged in there as someone else than the one connected here. Nothing was changed.'
 };
 
 export const load = (async ({ locals: { account }, url }) => {

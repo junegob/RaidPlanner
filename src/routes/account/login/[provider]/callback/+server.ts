@@ -35,6 +35,7 @@ export const GET: RequestHandler = async (event) => {
 		console.error('Login failed:', (e as Error).message);
 		return back('failed');
 	}
-	if (!(await logIn(event, identity))) return back('taken');
+	const result = await logIn(event, identity);
+	if (result !== 'done') return back(result);
 	redirect(303, safeReturn(started.to ?? '', origin) ?? resolve('/account'));
 };

@@ -3,9 +3,10 @@ import { resolve } from '$app/paths';
 import type { RaidChange } from '#lib/calendar.ts';
 import { findConflicts, type GroupSize, type Pick, type Player } from '#lib/planner.ts';
 import type { Permission } from '#lib/permissions.ts';
-import { query, type Query } from './db.ts';
+import { query, transaction, type Query } from './db.ts';
 import { clearAttempts, countAttempt, isBlocked } from './limits.ts';
-import { verifyPassword } from './passwords.ts';
+import { randomText, verifyPassword } from './passwords.ts';
+import { RAID_EXTRAS } from './raid-extras.ts';
 import { ensureSession } from './sessions.ts';
 import { canLogIn } from './oauth.ts';
 
@@ -30,14 +31,31 @@ export interface Access { group: Group; isLeader: boolean; playerId: string | nu
 export interface SavedRaid { id: string; start: number; minutes: number; picks: Pick[]; since: number; changes: RaidChange[] }
 
 const GROUP = 'g.id, g.code, g.name, g.description, g.fflogs_url, g.size, g.raid_minutes, g.raids_per_week_min, g.raids_per_week, g.timezone, g.active, g.join_hash IS NOT NULL AS has_password';
-export async function remember(event: RequestEvent, groupId: string, as: { leader?: boolean; playerId?: string } = {}) {
-	const session = await ensureSession(event);
-	await query(
+type As = { leader?: boolean; playerId?: string };
+export const enterGroup = (session: string, groupId: string, as: As, run: Query = query) =>
+	run(
 		`INSERT INTO memberships (session_hash, group_id, is_leader, player_id) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (session_hash, group_id) DO UPDATE
 		 SET is_leader = memberships.is_leader OR $3, player_id = coalesce($4, memberships.player_id)`,
 		[session, groupId, as.leader ?? false, as.playerId ?? null]
 	);
+export const remember = async (event: RequestEvent, groupId: string, as: As = {}) => enterGroup(await ensureSession(event), groupId, as);
+
+/** Creates a group led by `session`. */
+export async function insertGroup(
+	session: string,
+	g: { name: string; size: number; minutes: number; perWeek: { min: number; max: number }; timezone: string; joinHash: string | null; leaderHash: string }
+) {
+	const code = randomText(10);
+	return transaction(async (query) => {
+		const [{ id }] = await query<{ id: string }>(
+			`INSERT INTO groups (code, name, size, raid_minutes, raids_per_week_min, raids_per_week, timezone, join_hash, leader_hash)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			[code, g.name, g.size, g.minutes, g.perWeek.min, g.perWeek.max, g.timezone, g.joinHash, g.leaderHash]
+		);
+		await enterGroup(session, id, { leader: true }, query);
+		return { id, code };
+	});
 }
 
 export async function findGroup(code: string) {
@@ -127,10 +145,6 @@ export const getRaids = (groupId: string) =>
 		[groupId]
 	);
 
-/** For `raidDates`: when a raid was confirmed, and which of its dates changed. */
-export const RAID_EXTRAS = `(extract(epoch FROM r.created_at) * 1000)::float8 AS since,
-	coalesce((SELECT jsonb_agg(jsonb_build_object('week', c.week::text, 'movedTo', (extract(epoch FROM c.moved_to) * 1000)::bigint)) FROM raid_changes c WHERE c.raid_id = r.id), '[]') AS changes`;
-
 /** Overlapping raids in this browser's active groups, for the players it is logged in as. */
 export async function getConflicts(session: string | null) {
 	if (!session) return [];
@@ -193,6 +207,7 @@ export async function purge() {
 	);
 	await query("DELETE FROM sessions WHERE last_seen_at < now() - interval '6 months' AND id_hash NOT LIKE 'account:%'");
 	await query('DELETE FROM invites WHERE expires_at < now()');
+	await query("DELETE FROM reminders WHERE instant < now() - interval '1 day'");
 	await query("DELETE FROM raid_changes WHERE week < now() - interval '35 days'");
 	if (groups.length) console.log(`Deleted ${groups.length} group(s) unused for six months.`);
 }
