@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { query, transaction } from '#lib/server/db.ts';
-import { TOO_MANY, getPlayers, remember, requireAccess, tryPassword } from '#lib/server/groups.ts';
+import { TOO_MANY, getChannel, getPlayers, remember, requireAccess, tryPassword } from '#lib/server/groups.ts';
 import { hashPassword } from '#lib/server/passwords.ts';
 import { Form } from '#lib/server/validate.ts';
 import { ZONES } from '#lib/server/zones.ts';
@@ -21,6 +21,7 @@ export const load = (async (event) => {
 	const [mine] = playerId ? await query<{ ping: boolean }>('SELECT ping FROM players WHERE id = $1', [playerId]) : [];
 	return {
 		ping: (await canPing(event.locals.account, group.id)) ? (mine?.ping ?? true) : null,
+		channel: await getChannel(group.id),
 		group: { code: group.code, name: group.name },
 		me: me ? { name: me.name, timezone: me.timezone, jobs: me.jobs, free: me.free, lockedJob: me.lockedJob } : null,
 		players: players.map(({ id, name }) => ({ id, name })),

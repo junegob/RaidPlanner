@@ -198,6 +198,10 @@ export async function tryPassword(event: RequestEvent, target: string, password:
 export const TOO_MANY = 'Too many wrong passwords. Wait 15 minutes and try again.';
 
 /** Groups and logins that nobody used for six months, and accounts for two years. An account keeps the groups it leads. */
+/** The name of the group's Discord channel, for telling people who can see them there. */
+export const getChannel = async (groupId: string) =>
+	(await query<{ name: string }>('SELECT channel_name AS name FROM discord_channels WHERE group_id = $1', [groupId]))[0]?.name ?? null;
+
 export async function purge() {
 	await query("DELETE FROM accounts WHERE last_seen_at < now() - interval '2 years'");
 	const groups = await query(

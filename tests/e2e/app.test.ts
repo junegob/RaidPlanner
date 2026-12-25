@@ -724,6 +724,8 @@ test('a group lives in Discord', async ({ page, browser }, info) => {
 	const board = async () => (await posts())[0].content;
 	expect(await board()).toContain('**Dawn \\*Party\\***');
 	expect(await board()).toContain('**Players: 0 of 4**');
+	expect(await board()).toMatch(/terms\.html>.*privacy\.html#discord-bot>/);
+	expect(made.content).toContain('/terms.html>');
 	const url: string = (await posts())[0].components[0].components[1].url!;
 
 	// Doing it again changes nothing, but brings a deleted message back.
@@ -777,6 +779,9 @@ test('a group lives in Discord', async ({ page, browser }, info) => {
 	await page.screenshot({ path: `test-results/discord-${info.project.name}.png`, fullPage: true });
 	await page.goto(`${url}/me`);
 	await expect(page.getByLabel('Ping me on Discord')).toBeChecked();
+	await expect(page.getByText('everyone who can see #raids')).toBeVisible();
+	await noSideScroll(page);
+	await page.screenshot({ path: `test-results/discord-me-${info.project.name}.png` });
 	await page.getByLabel('Ping me on Discord').uncheck();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await page.goto(`${url}/me`);
@@ -795,6 +800,10 @@ test('a group lives in Discord', async ({ page, browser }, info) => {
 	await expect.poll(async () => (await posts()).find((p) => p.content.includes('Raid confirmed'))?.allowed_mentions.users).toEqual([]);
 	await expect.poll(board).toContain(`**Next raids**\n<t:${start.getTime() / 1000}:F>`);
 	expect((await use('mia', 'raid', 'dates')).content).toContain('Paladin: Boss');
+
+	await tab(page, 'Players');
+	await expect(page.getByText('everyone who can see #raids')).toBeVisible();
+	await page.screenshot({ path: `test-results/discord-players-${info.project.name}.png` });
 
 	// Changes and notices.
 	await tab(page, 'Notices');

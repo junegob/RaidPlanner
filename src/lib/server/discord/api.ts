@@ -10,6 +10,9 @@ const ORIGIN = process.env.ORIGIN ?? '';
 export const SITE = ORIGIN + COOKIE_PATH;
 export const page = (code: string) => `${SITE}/g/${code}`;
 
+/** Goes with everything that makes an account. */
+export const TERMS = `By joining you agree to the [terms of use](<${ORIGIN}/terms.html>). See also the [privacy notice](<${ORIGIN}/privacy.html#discord-bot>).`;
+
 export class DiscordError extends Error {
 	constructor(public status: number, public code: number | null) {
 		super(`Discord answered with ${status}${code ? `, code ${code}` : ''}`);

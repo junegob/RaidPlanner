@@ -4,7 +4,7 @@ import { duration } from '../../format.ts';
 import { jobName } from '../../jobs.ts';
 import { query } from '../db.ts';
 import { getPlayers, getRaids } from '../groups.ts';
-import { DiscordError, botReady, discord, page } from './api.ts';
+import { DiscordError, TERMS, botReady, discord, page } from './api.ts';
 import { attempt, plain, when } from './posts.ts';
 
 const UNKNOWN_MESSAGE = 10008;
@@ -31,17 +31,17 @@ async function content(g: Row) {
 		.flatMap((r) => raidDates({ ...r, timezone: g.timezone }, Date.now(), 3).filter((d) => d.state !== 'cancelled').slice(0, 1))
 		.map((d) => d.instant)
 		.sort((a, b) => a - b);
+	const end = `\n\nPress Join, or stay in Discord and use \`/raid join\`.\n${TERMS}`;
 	const text = [
 		`**${plain(g.name)}**${g.active ? '' : ' (paused)'}`,
 		`${g.size} players, ${duration(g.minutes)}, ${g.min === g.max ? g.max : `${g.min} to ${g.max}`} per week, ${g.timezone}`,
 		`\n**Players: ${players.length < g.size ? `${players.length} of ${g.size}` : players.length}**`,
 		people.join('\n') || 'Nobody yet.',
 		`\n**Next raids**`,
-		next.map((t) => when(t)).join('\n') || 'None confirmed yet.',
-		`\nPress Join, or stay in Discord and use \`/raid join\`.`
+		next.map((t) => when(t)).join('\n') || 'None confirmed yet.'
 	].join('\n');
 	return {
-		content: text.slice(0, 2000),
+		content: text.slice(0, 2000 - end.length) + end,
 		allowed_mentions: { parse: [] },
 		components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Join', custom_id: 'join' }, { type: 2, style: 5, label: 'Open group', url: page(g.code) }] }]
 	};

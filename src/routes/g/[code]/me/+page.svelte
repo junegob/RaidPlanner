@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import InDiscord from '#lib/components/InDiscord.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import JobPicker from '#lib/components/JobPicker.svelte';
 	import NewPassword from '#lib/components/NewPassword.svelte';
@@ -77,6 +78,7 @@
 			<label>Character name <input name="name" required maxlength="40" autocomplete="off" value={data.me?.name ?? ''} /></label>
 			<label>Your time zone <TimezoneSelect zones={data.zones} bind:value={timezone} guess={!data.me} /></label>
 		</div>
+		<InDiscord channel={data.channel} />
 		{#if data.me && data.ping !== null}<input type="hidden" name="has-ping" value="1" /><label class="check"><input type="checkbox" name="ping" checked={data.ping} /> Ping me on Discord before my raids</label>{/if}
 		{#if !data.me}
 			<NewPassword label="Choose a password" name="password" min={6} hint="For changing your entry later, or from another device." />

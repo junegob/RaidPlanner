@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import InDiscord from '#lib/components/InDiscord.svelte';
 	import GroupHead from '#lib/components/GroupHead.svelte';
 	import JobIcon from '#lib/components/JobIcon.svelte';
 	import { jobName } from '#lib/jobs.ts';
@@ -9,6 +10,7 @@
 <svelte:head><title>Players – {data.group.name}</title><meta name="robots" content="noindex" /></svelte:head>
 <GroupHead group={data.group} head={data.head} isLeader={data.isLeader} isPlayer={!!data.playerId} tab="players" {form} about="Room for {data.maxPlayers} players, including subs" />
 
+{#if data.channel}<div class="discord"><InDiscord channel={data.channel} /></div>{/if}
 <ul class="card">
 	{#each data.players as p (p.id)}
 		<li>
@@ -29,6 +31,7 @@
 </ul>
 
 <style>
+	.discord { margin-bottom: 12px; }
 	ul { padding-block: 6px; }
 	li { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; min-height: 52px; padding: 8px 0; }
 	li + li { border-top: 1px solid var(--line); }

@@ -193,7 +193,7 @@
 					<li><span>Add the bot to your server:</span> <a class="button primary" href={l.discord.add} target="_blank" rel="noopener noreferrer">Add to Discord</a></li>
 					<li><span>In the channel for this group, use <code>/raid-setup connect</code>.</span></li>
 				</ol>
-				<p class="hint">Everyone who can see that channel can join the group there, without a password.</p>
+				<p class="hint">Everyone who can see that channel can join the group there without a password, and sees the players with their jobs, the lineups and the notices. Tell your players first.</p>
 			{/if}
 			{@render message('discord')}
 		</section>

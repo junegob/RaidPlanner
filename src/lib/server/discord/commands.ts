@@ -12,7 +12,7 @@ import { unknownPlayerHash } from '../passwords.ts';
 import { accountOf, sessionOf } from '../sessions.ts';
 import { Form, RAID_MINUTES } from '../validate.ts';
 import { ZONES } from '../zones.ts';
-import { SITE, page } from './api.ts';
+import { SITE, TERMS, page } from './api.ts';
 import { closeBoard, inTurn, updateBoards } from './board.ts';
 import { lineup, plain, when } from './posts.ts';
 
@@ -39,7 +39,7 @@ export const COMMANDS = [
 	{
 		name: 'raid-setup', description: 'Raid Planner for this channel', default_member_permissions: String(MANAGE_CHANNELS), contexts: [0], integration_types: [0],
 		options: [
-			sub('create', 'Create a new group for this channel', [
+			sub('create', 'Create a group for this channel. You agree to junegob.eu/terms.html and privacy.html', [
 				text('name', 'Name of the group', { max_length: 60 }),
 				number('size', 'Players per raid', [{ name: '8 players', value: 8 }, { name: '4 players', value: 4 }]),
 				number('length', 'How long a raid lasts', RAID_MINUTES.map((m) => ({ name: duration(m), value: m }))),
@@ -54,7 +54,7 @@ export const COMMANDS = [
 	{
 		name: 'raid', description: 'Your raids in this channel', contexts: [0], integration_types: [0],
 		options: [
-			sub('join', 'Join the group of this channel', [text('character', 'Your character name', { max_length: 40 }), jobOptions[0], zone(false), ...jobOptions.slice(1)]),
+			sub('join', 'Join the group of this channel. You agree to junegob.eu/terms.html and privacy.html', [text('character', 'Your character name', { max_length: 40 }), jobOptions[0], zone(false), ...jobOptions.slice(1)]),
 			sub('jobs', 'Change the jobs you can play, favourite first', jobOptions),
 			sub('free', 'Add times when you are free every week', hourOptions),
 			sub('busy', 'Take times away again', hourOptions),
@@ -207,7 +207,7 @@ async function handle(event: Interaction): Promise<object> {
 				if (!row?.message || row.blocked) throw new Problem('The group is ready, but I could not write here. Check that I may view this channel and send messages, then use the same command again.');
 				const link = `https://discord.com/channels/${event.guild_id}/${channel.id}/${row.message}`;
 				if (command.name === 'create' && present) return say(`This channel already has **${plain(present.name)}**, so nothing was created and its settings stay. Its message: ${link}\nTo start over use \`/raid-setup reset\`, or \`/raid-setup close\` to make another group here.`);
-				return say(`Ready. I keep this message up to date: ${link}\nTo choose reminders and permissions, open the group and log in with Discord.`);
+				return say(`Ready. I keep this message up to date: ${link}\nTo choose reminders and permissions, open the group and log in with Discord.\n${TERMS.replace('joining', 'using this')}`);
 			});
 		}
 		if (command.name === 'join') return await join(who, await groupOf(channel.id), options);
@@ -280,7 +280,7 @@ async function join(who: Who, group: Here, options: Record<string, string>) {
 	}
 	return say(
 		`You are in **${plain(group.name)}** as ${plain(name)}: ${jobsText(jobs)}.\nNow say when you are free, for example \`/raid free day:Tuesday from:19:00 to:23:00\`. Times are in ${timezone}; change that with \`/raid hours\`.\n` +
-			`I ping you before your raids. To stop that or to delete your entry, log in with Discord at <${page(group.code)}/me>. [Terms](<${new URL('/terms.html', SITE)}>) and [privacy](<${new URL('/privacy.html#discord-bot', SITE)}>).`
+			`I ping you before your raids. To stop that or to delete your entry, log in with Discord at <${page(group.code)}/me>.\n${TERMS}`
 	);
 }
 

@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { query } from '#lib/server/db.ts';
-import { getHead, getPlayers, requireAccess, requirePermission } from '#lib/server/groups.ts';
+import { getChannel, getHead, getPlayers, requireAccess, requirePermission } from '#lib/server/groups.ts';
 import { isJob } from '#lib/jobs.ts';
 import { maxPlayers } from '#lib/planner.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -8,11 +8,12 @@ import type { Actions, PageServerLoad } from './$types';
 export const load = (async (event) => {
 	const access = await requireAccess(event);
 	const { group, isLeader, playerId, can } = access;
-	const [players, head] = await Promise.all([getPlayers(group.id), getHead(access)]);
+	const [players, head, channel] = await Promise.all([getPlayers(group.id), getHead(access), getChannel(group.id)]);
 	const { id: _, ...shown } = group;
 	return {
 		group: shown,
 		head,
+		channel,
 		can,
 		isLeader,
 		playerId,
